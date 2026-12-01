@@ -63,15 +63,14 @@ export const buildCentralBuildingsPhotoAppendix = async (
       const captions = photos.map((photo, index) => {
         const src = results.get(`${building.id}:${photo.id}`);
         const primary = photo.isPrimary ? ' — الصورة الرئيسية' : '';
-        const uploader = photo.uploadedByName ? ' — أرفقها: ' + photo.uploadedByName : '';
         const date = photo.uploadedAt
           ? new Date(photo.uploadedAt).toLocaleDateString('ar-SA-u-ca-gregory', { timeZone: 'Asia/Riyadh' })
           : '';
         const dateLabel = date ? ' — ' + date : '';
         return `<figure class="building-photo-card">${src
-          ? `<img loading="eager" src="${escapeHtml(src)}" alt="${escapeHtml(photo.fileName || 'صورة المبنى')}" />`
+          ? `<img loading="eager" src="${escapeHtml(src)}" alt="${escapeHtml(`صورة ${index + 1} — ${heading}`)}" />`
           : '<div class="image-unavailable">تعذر جلب الصورة من المخزن</div>'
-        }<figcaption><b>صورة ${index + 1}</b> — ${escapeHtml(photo.fileName || 'صورة المبنى')}${escapeHtml(primary + uploader + dateLabel)}</figcaption></figure>`;
+        }<figcaption><b>صورة ${index + 1}</b>${escapeHtml(primary + dateLabel)}</figcaption></figure>`;
       }).join('');
       return `<section class="building-photos-group">
         <h3>${escapeHtml(heading)} <small>رقم المبنى: ${escapeHtml(building.buildingNumber || '—')}</small></h3>
