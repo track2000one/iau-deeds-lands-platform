@@ -149,7 +149,7 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
   const [coordinates, setCoordinates] = useState<'all' | 'complete' | 'missing'>('all');
   const [deedLink, setDeedLink] = useState<'all' | 'linked' | 'unlinked'>('all');
   const [selectedColumns, setSelectedColumns] = useState<Set<ColumnKey>>(readSelectedColumns);
-  const [photoMode, setPhotoMode] = useState<BuildingReportPhotoMode>('primary');
+  const [photoMode, setPhotoMode] = useState<Exclude<BuildingReportPhotoMode, 'none'>>('primary');
   const [printing, setPrinting] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
 
@@ -389,10 +389,13 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
     }
   };
 
-  const printReport = async () => {
+  const printReport = async (printPhotoMode: BuildingReportPhotoMode) => {
     if (printing) return;
+    // Resolve from the requested mode directly: no asynchronous state change before printing.
+    const photoGroups = photoSelectionForReport(sorted, printPhotoMode);
+    const selectedPhotoCount = photoGroups.reduce((total, group) => total + group.photos.length, 0);
     if (selectedPhotoCount > MAX_PRINT_PHOTOS) {
-      toast.error(`التقرير يتضمن ${selectedPhotoCount} صورة. الحد المسموح للطباعة هو ${MAX_PRINT_PHOTOS} صورة؛ اختر الصورة الرئيسية أو صفِّ المباني لتقليل العدد.`);
+      toast.error(`التقرير يتضمن ${selectedPhotoCount} صورة. الحد المسموح للطباعة هو ${MAX_PRINT_PHOTOS} صورة؛ اختر الصورة الرئيسية أو صفِّ المباني لتقليل العدد، أو اطبع بدون صور.`);
       return;
     }
     const chosen = visibleColumns;
@@ -404,12 +407,12 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
 
     setPrinting(true);
     popup.document.open();
-    popup.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تجهيز تقرير المباني</title><body style="font:16px Tahoma,Arial;padding:40px;color:#153950"><h2>جارٍ إعداد التقرير وتحميل صور المباني المحددة…</h2><p>ستظهر معاينة التقرير بعد الانتهاء من جلب الصور المصرح بها.</p></body></html>');
+    popup.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تجهيز تقرير المباني</title><body style="font:16px Tahoma,Arial;padding:40px;color:#153950"><h2>' + (printPhotoMode === 'none' ? 'جارٍ إعداد التقرير بدون صور…</h2><p>ستظهر معاينة جدول المباني المحددة.' : 'جارٍ إعداد التقرير وتحميل صور المباني المحددة…</h2><p>ستظهر معاينة التقرير بعد الانتهاء من جلب الصور المصرح بها.') + '</p></body></html>');
     popup.document.close();
 
     let objectUrls: string[] = [];
     try {
-      const appendix = photoMode !== 'none' && selectedPhotoCount > 0
+      const appendix = printPhotoMode !== 'none' && selectedPhotoCount > 0
         ? await buildCentralBuildingsPhotoAppendix(photoGroups)
         : { html: '', urls: [] as string[], imageCount: 0, failedCount: 0 };
       objectUrls = appendix.urls;
@@ -473,7 +476,7 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
       '</section>',
       '<table><thead><tr>' + chosen.map((column) => '<th>' + escapeHtml(column.label) + '</th>').join('') +
         '</tr></thead><tbody>' + tableRows + '</tbody></table>',
-      appendix.html || (photoMode !== 'none' ? '<p class="empty-photo-note">لا توجد صور مرفقة بالمباني المطابقة لمعايير التقرير. تم الاكتفاء بالبيانات.</p>' : ''),
+      appendix.html || (printPhotoMode !== 'none' ? '<p class="empty-photo-note">لا توجد صور مرفقة بالمباني المطابقة لمعايير التقرير. تم الاكتفاء بالبيانات.</p>' : ''),
       '<footer class="footer"><span>منصة إدارة الصكوك والأراضي — السجل المركزي للمباني</span><span>أُعدّ بواسطة: ' +
         escapeHtml(reportPreparerName()) + ' | ' + escapeHtml(generatedAt) + '</span></footer>',
       '</body></html>',
@@ -604,7 +607,7 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
                   <Label className="text-sm font-bold">بحث شامل</Label>
                   <div className="relative">
                     <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input className="h-11 pr-10 text-sm" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم المبنى أو الاسم أو رقم الصك..." />
+                    <Input className="h-11 pr-10 text-sm" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم المبنى، الاسم، الصك، المدينة، الحي أو الموقع..." />
                   </div>
                 </div>
                 <div className="space-y-1.5">
@@ -620,14 +623,14 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
                   </NativeSelect>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-sm font-bold">المدينة</Label>
-                  <NativeSelect value={city} onChange={(e) => { setCity(e.target.value); setDistrict('all'); }}>
+                  <Label htmlFor="central-buildings-report-city" className="text-sm font-bold">اسم المدينة</Label>
+                  <NativeSelect id="central-buildings-report-city" value={city} onChange={(e) => { setCity(e.target.value); setDistrict('all'); }}>
                     <option value="all">كل المدن</option>{cityOptions.map((value) => <option key={value} value={value}>{value}</option>)}
                   </NativeSelect>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-sm font-bold">الحي</Label>
-                  <NativeSelect value={district} onChange={(e) => setDistrict(e.target.value)}>
+                  <Label htmlFor="central-buildings-report-district" className="text-sm font-bold">اسم الحي</Label>
+                  <NativeSelect id="central-buildings-report-district" value={district} onChange={(e) => setDistrict(e.target.value)}>
                     <option value="all">كل الأحياء</option>{districtOptions.map((value) => <option key={value} value={value}>{value}</option>)}
                   </NativeSelect>
                 </div>
@@ -729,6 +732,36 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
                     نطاق التاريخ والوقت غير صحيح. تأكد من صحة التاريخ وأن وقت البداية لا يأتي بعد نهاية الدقيقة المحددة.
                   </p>
                 )}
+              </section>
+              <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-800 dark:bg-indigo-950/20" aria-label="فرز النتائج وخيارات طباعة الصور">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-black"><ArrowDownUp className="h-4 w-4 text-primary" /> فرز النتائج وخيارات الطباعة</h3>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="central-buildings-sort-key" className="text-sm font-bold">فرز حسب</Label>
+                    <NativeSelect id="central-buildings-sort-key" value={sort.key} onChange={(event) => setSort({ key: event.target.value as ColumnKey, direction: sort.direction })}>
+                      {columns.map((column) => <option key={column.key} value={column.key}>{column.key === 'district' ? 'اسم الحي' : column.key === 'city' ? 'اسم المدينة' : column.label}</option>)}
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="central-buildings-sort-direction" className="text-sm font-bold">اتجاه الفرز</Label>
+                    <NativeSelect id="central-buildings-sort-direction" value={sort.direction} onChange={(event) => setSort({ key: sort.key, direction: event.target.value as 'asc' | 'desc' })}>
+                      <option value="asc">تصاعدي (أ–ي / الأقل / الأقدم)</option>
+                      <option value="desc">تنازلي (ي–أ / الأعلى / الأحدث)</option>
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="central-buildings-print-photo-mode" className="text-sm font-bold">عند الطباعة مع الصور</Label>
+                    <NativeSelect id="central-buildings-print-photo-mode" value={photoMode} onChange={(event) => setPhotoMode(event.target.value as Exclude<BuildingReportPhotoMode, 'none'>)}>
+                      <option value="primary">الصورة الرئيسية لكل مبنى</option>
+                      <option value="all">جميع الصور المرفقة</option>
+                    </NativeSelect>
+                  </div>
+                  <div className="flex flex-col justify-end gap-1 text-xs text-muted-foreground">
+                    <Badge variant="secondary" className="w-fit"><Images className="ml-1 h-4 w-4" />{selectedPhotoCount} صورة من {photoGroups.length} مبنى</Badge>
+                    <span>حد الصور: {MAX_PRINT_PHOTOS} — الطباعة بدون صور لا تخضع لهذا الحد.</span>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">تُطبق الفلاتر والفرز على المعاينة وExcel والطباعة. اختر مع الصور أو بدون صور من الأزرار أسفل النافذة.</p>
               </section>
               <section className="space-y-3 rounded-xl border border-primary/20 bg-background p-3" aria-label="تحديد المباني بالاسم">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -904,28 +937,7 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
               </button>
             </div>
 
-            <section className="rounded-2xl border bg-background p-4" aria-label="الصور في تقرير المباني">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="flex items-center gap-2 text-base font-black"><Images className="h-5 w-5 text-primary" /> الصور المرفقة في التقرير</h3>
-                  <p className="text-sm text-muted-foreground">تُدرج الصور داخل ملحق توثيق مصور بعد الجدول، بحسب المباني المطابقة للفرز والتصفية. تتضمن اسم المبنى ورقمه وتفاصيل الصورة.</p>
-                  <p className="text-xs text-muted-foreground">هذه الخيارات خاصة بالطباعة وPDF فقط. لسلامة الأداء، الحد الأعلى {MAX_PRINT_PHOTOS} صورة في التقرير الواحد؛ يمكن تضييق الفلاتر عند تجاوزه.</p>
-                </div>
-                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                  <Badge variant="secondary">{selectedPhotoCount} صورة من {photoGroups.length} مبنى</Badge>
-                  <NativeSelect
-                    value={photoMode}
-                    aria-label="تحديد الصور التي ستظهر في التقرير المطبوع"
-                    onChange={(event) => setPhotoMode(event.target.value as BuildingReportPhotoMode)}
-                    className="w-full min-w-56 sm:w-64"
-                  >
-                    <option value="none">طباعة البيانات بدون صور</option>
-                    <option value="primary">الصورة الرئيسية لكل مبنى</option>
-                    <option value="all">جميع صور المباني المرفقة</option>
-                  </NativeSelect>
-                </div>
-              </div>
-            </section>
+
 
             <section className="rounded-2xl border bg-background p-4" aria-label="تخصيص أعمدة التقرير">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -1028,7 +1040,8 @@ export const CentralBuildingsReports: React.FC<Props> = ({ buildings, deeds, usa
 
           <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:justify-start">
             <Button type="button" onClick={() => void exportExcel()} disabled={!sorted.length || exportingExcel} className="gap-2 border border-emerald-700 bg-emerald-700 font-bold text-white shadow-md transition-all enabled:hover:-translate-y-0.5 enabled:hover:bg-emerald-800 enabled:hover:shadow-lg focus-visible:ring-emerald-500 disabled:opacity-45 dark:border-emerald-600 dark:bg-emerald-700 dark:hover:bg-emerald-600"><Download className={`h-4 w-4 ${exportingExcel ? 'animate-pulse' : ''}`} />{exportingExcel ? 'جارٍ تجهيز Excel...' : 'تصدير Excel'}</Button>
-            <Button type="button" onClick={() => { void printReport(); }} disabled={!sorted.length || printing} className="gap-2 border border-indigo-700 bg-indigo-700 font-bold text-white shadow-md transition-all enabled:hover:-translate-y-0.5 enabled:hover:bg-indigo-800 enabled:hover:shadow-lg focus-visible:ring-indigo-500 disabled:opacity-45 dark:border-indigo-600 dark:bg-indigo-700 dark:hover:bg-indigo-600"><Printer className="h-4 w-4" />{printing ? 'جارٍ تجهيز الصور والتقرير...' : 'طباعة / PDF مع الصور'}</Button>
+            <Button type="button" onClick={() => { void printReport(photoMode); }} disabled={!sorted.length || printing} className="gap-2 border border-indigo-700 bg-indigo-700 font-bold text-white shadow-md transition-all enabled:hover:-translate-y-0.5 enabled:hover:bg-indigo-800 enabled:hover:shadow-lg focus-visible:ring-indigo-500 disabled:opacity-45 dark:border-indigo-600 dark:bg-indigo-700 dark:hover:bg-indigo-600"><Printer className="h-4 w-4" />{printing ? 'جارٍ تجهيز التقرير...' : 'طباعة / PDF مع الصور'}</Button>
+            <Button type="button" variant="outline" onClick={() => { void printReport('none'); }} disabled={!sorted.length || printing} className="gap-2 border-sky-600 bg-sky-50 font-bold text-sky-900 shadow-sm hover:bg-sky-100 disabled:opacity-45 dark:border-sky-600 dark:bg-sky-950/40 dark:text-sky-100 dark:hover:bg-sky-900/60"><Printer className="h-4 w-4" />طباعة / PDF بدون صور</Button>
             <Button type="button" variant="outline" className="border-slate-300 bg-slate-100 font-bold text-slate-700 hover:bg-slate-200 hover:text-slate-950 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700" onClick={() => setOpen(false)}>إغلاق</Button>
           </DialogFooter>
           <style>{'#central-buildings-reports-view.iau-report-cards-mode td, #central-buildings-reports-view.iau-report-cards-mode th {position:static!important;}'}</style>
