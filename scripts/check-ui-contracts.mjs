@@ -241,3 +241,27 @@ assert.deepEqual(campusUtil.planViewSize(1000,2000),{width:800,height:1600});
 assert.equal(campusUtil.planViewSize(null,1000),null);
 assert.deepEqual(projection.simplePlanRings('Polygon',[rectangle],{width:800,height:1600})[0],[[0,0],[800,0],[800,1600],[0,1600]]);
 console.log('✓ multi-campus scope isolation and landscape/portrait aspect preservation');
+
+
+const orbitSource=await read('src/app/utils/digitalTwin3D.ts');
+const orbitCompiled=await transform(orbitSource,{loader:'ts',format:'esm'});
+const orbitUtil=await import('data:text/javascript;base64,'+Buffer.from(orbitCompiled.code).toString('base64'));
+const concave=[[0,0],[3,0],[3,1],[1,1],[1,3],[0,3]];
+const indices=orbitUtil.triangulate(concave);
+assert.equal(indices.length,12);
+const triArea=(a,b,c)=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
+assert.equal(indices.reduce((s,i,k)=>k%3===0?s+triArea(concave[i],concave[indices[k+1]],concave[indices[k+2]]):s,0),5);
+assert.equal(orbitUtil.triangulate([...concave].reverse()).length,12);
+assert.equal(orbitUtil.meshFootprint(concave,2).walls.length,6);
+assert.equal(orbitUtil.meshFootprint(concave,0).walls.length,0);
+assert.deepEqual(orbitUtil.triangulate([[0,0],[1,0],[2,0]]),[]);
+assert.equal(orbitUtil.orbitAngle(-10),350);
+assert.deepEqual([...orbitUtil.cameraMatrix(0,55,1,1,.78)],[...orbitUtil.cameraMatrix(360,55,1,1,.78)]);
+assert.notDeepEqual([...orbitUtil.cameraMatrix(0,55,1,1,.78)],[...orbitUtil.cameraMatrix(180,55,1,1,.78)]);
+for(const id of [0,1,255,256,500])assert.equal(orbitUtil.decodePick(orbitUtil.pickColor(id).map(v=>Math.round(v*255))),id);
+assert.ok(planCanvas.includes("const orbit=view==='3d'&&!editing"));
+const orbitCanvas=await read('src/app/components/DigitalTwinOrbit.tsx');
+assert.ok(orbitCanvas.includes('gl.enable(gl.DEPTH_TEST)'));
+assert.ok(orbitCanvas.includes('gl.readPixels'));
+assert.ok(orbitCanvas.includes('gl.deleteTexture'));
+console.log('✓ 3D concave triangulation, orbit camera, picking and resource cleanup contracts');
