@@ -282,3 +282,12 @@ assert.ok(temporalPanel.includes('v.propertyId===id&&v.kind===kind'));
 assert.ok(temporalPanel.includes('لا يعيد بناء الشكل'));
 assert.ok(temporalPanel.includes('العملات معروضة منفصلة'));
 console.log('✓ 4D Riyadh date cutoff, 5D precision and data provenance contracts');
+
+const readinessPanel=await read('src/app/components/DigitalTwinReadiness.tsx');
+assert.ok(readinessPanel.includes("'/api/digital-twin/readiness'"));
+assert.ok(readinessPanel.includes('data.storage.assetFinancialColumns===5'));
+assert.ok(readinessPanel.includes('لا توجد مخططات مسجلة'));
+assert.ok(readinessPanel.includes('آلية النشر غير مفعلة'));
+const readinessWorkspace=await read('src/app/components/DigitalTwinWorkspace.tsx');
+assert.ok(readinessWorkspace.includes('{canManage&&<DigitalTwinReadiness/>}'));
+console.log('✓ GIS readiness diagnostic is administrator-gated and reports missing storage and publication limits');
