@@ -5,17 +5,17 @@ import { displayHeight, frontWalls, planProjection, simplePlanRings, svgPoints, 
 type Props={
   features:DigitalTwinFeature[]; selectedId?:string; featureColor:(f:DigitalTwinFeature)=>string;
   buildingVisual?:(f:DigitalTwinFeature)=>{floors?:number|null;notExisting:boolean};
-  tilt:number; shadows:boolean; labels:boolean; onSelect:(id:string)=>void;
+  size:{width:number;height:number}; tilt:number; shadows:boolean; labels:boolean; onSelect:(id:string)=>void;
 };
-export const DigitalTwinRelief:React.FC<Props>=({features,selectedId,featureColor,buildingVisual,tilt,shadows,labels,onSelect})=>{
+export const DigitalTwinRelief:React.FC<Props>=({features,selectedId,featureColor,buildingVisual,size,tilt,shadows,labels,onSelect})=>{
   const projection=planProjection(tilt);
   const entries=useMemo(()=>features.flatMap(f=>{
     if(f.kind!=='building')return [];
     const meta=buildingVisual?.(f);
     const height=displayHeight(meta?.floors,meta?.notExisting);
     if(!height.depth)return [];
-    return simplePlanRings(f.geometry.type,f.geometry.coordinates).map((ring,i)=>({f,ring,i,height,front:Math.max(...ring.map(p=>p[1]))}));
-  }).sort((a,b)=>a.front-b.front),[features,buildingVisual]);
+    return simplePlanRings(f.geometry.type,f.geometry.coordinates,size).map((ring,i)=>({f,ring,i,height,front:Math.max(...ring.map(p=>p[1]))}));
+  }).sort((a,b)=>a.front-b.front),[features,buildingVisual,size.width,size.height]);
   return <g aria-label="مجسمات توضيحية للمباني">
     {shadows&&entries.map(({f,ring,i,height})=><polygon key={f.id+'-shadow-'+i} points={svgPoints(ring.map(([x,y]):PlanPoint=>[x+height.depth*.25,y+height.depth*.18]))} fill="#020617" opacity=".28" pointerEvents="none"/>)}
     {entries.map(({f,ring,i,height})=>{
