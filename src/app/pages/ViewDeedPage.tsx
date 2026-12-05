@@ -1411,6 +1411,7 @@ export const ViewDeedPage: React.FC = () => {
         </div>
 
         <div className="flex flex-col-reverse sm:flex-row gap-2 w-full sm:w-auto">
+          {!isEditing&&(isAdmin||hasPermission('central_buildings','canView'))&&<Button variant="outline" onClick={()=>navigate('/buildings/registry?twinDeed='+encodeURIComponent(deedId))}>مباني الصك على الخريطة الذكية</Button>}
           {isEditing ? (
             <>
               <Button

@@ -1,3 +1,4 @@
+import { getAccountingCentralBuildingId } from '../utils/centralBuildingLink';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import {
@@ -87,7 +88,7 @@ export const AccountingTransformationViewPage: React.FC = () => {
             <div className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl border ${typeTone}`}><TypeIcon className="h-7 w-7" /></div>
             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{getAccountingRecordTypeLabel(record.recordType)}</Badge><Badge variant="secondary">{ACCOUNTING_COMMITTEE_STATUS_LABELS[record.committeeStatus] || record.committeeStatus}</Badge>{record.recordType === 'fixed_asset' && <Badge className="border-violet-200 bg-violet-50 text-violet-800">نموذج ب — النسخة الثالثة</Badge>}</div><h1 className="mt-2 truncate text-2xl font-black text-slate-900 md:text-3xl">{record.assetDescription || record.entityAssetNumber || 'سجل التحول المحاسبي'}</h1><p className="mt-1 font-mono text-xs text-slate-500">{record.recordNumber}</p></div>
           </div>
-          <div className="print-hidden flex flex-wrap gap-2"><Button variant="outline" className="rounded-2xl" onClick={() => navigate('/accounting-transformation/records')}><ArrowRight className="ml-2 h-4 w-4" />السجلات</Button>{canEdit && <Button variant="outline" className="rounded-2xl" onClick={() => navigate(`/accounting-transformation/${record.id}/edit`)}><Pencil className="ml-2 h-4 w-4" />تعديل</Button>}{canPrint && <Button className="rounded-2xl" onClick={() => window.print()}><Printer className="ml-2 h-4 w-4" />طباعة / PDF</Button>}</div>
+          <div className="print-hidden flex flex-wrap gap-2">{(isAdmin||hasPermission('central_buildings','canView'))&&getAccountingCentralBuildingId(record)&&<Button variant="outline" onClick={()=>navigate('/buildings/registry?twinBuilding='+encodeURIComponent(getAccountingCentralBuildingId(record)))}>عرض المبنى على الخريطة الذكية</Button>}<Button variant="outline" className="rounded-2xl" onClick={() => navigate('/accounting-transformation/records')}><ArrowRight className="ml-2 h-4 w-4" />السجلات</Button>{canEdit && <Button variant="outline" className="rounded-2xl" onClick={() => navigate(`/accounting-transformation/${record.id}/edit`)}><Pencil className="ml-2 h-4 w-4" />تعديل</Button>}{canPrint && <Button className="rounded-2xl" onClick={() => window.print()}><Printer className="ml-2 h-4 w-4" />طباعة / PDF</Button>}</div>
         </div>
       </section>
 

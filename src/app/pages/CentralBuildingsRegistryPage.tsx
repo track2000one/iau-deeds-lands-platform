@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useResultsMotion } from '../utils/useResultsMotion';
 import { formatBuildingRegistrationTime, toRiyadhDateTimeInput, riyadhDateTimeInputToIso } from '../utils/buildingRegistrationTime';
 import { normalizeBuildingNumber } from '../utils/normalizeBuildingNumber';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { CircleMarker, MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -219,6 +219,9 @@ const parseOptionalNumber = (value: string): number | null => {
 
 export const CentralBuildingsRegistryPage: React.FC = () => {
   const navigate = useNavigate();
+  const [twinParams]=useSearchParams();
+  const twinBuildingId=twinParams.get('twinBuilding')||'';
+  const twinDeedId=twinParams.get('twinDeed')||'';
   const { isAdmin, hasPermission, userProfile } = usePermissions();
   const canView = isAdmin || hasPermission('central_buildings', 'canView');
   const canAdd = isAdmin || hasPermission('central_buildings', 'canAdd');
@@ -255,7 +258,8 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
-  const [digitalTwinOpen, setDigitalTwinOpen] = useState(false);
+  const [digitalTwinOpen, setDigitalTwinOpen] = useState(Boolean(twinBuildingId||twinDeedId));
+  useEffect(()=>{if(twinBuildingId||twinDeedId)setDigitalTwinOpen(true);},[twinBuildingId,twinDeedId]);
   const [locating, setLocating] = useState(false);
   const [editingBuilding, setEditingBuilding] =
     useState<MosqueBuilding | null>(null);
@@ -1013,7 +1017,7 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
         </div>
       </section>
 
-      {digitalTwinOpen && <div id="iau-digital-twin-workspace"><DigitalTwinWorkspace buildings={approvedBuildings} onOpenBuilding={setViewTarget} canManage={isAdmin} linked={{assets,accounting:accountingRecords,assetState:assetLinkState,accountingState:accountingLinkState}}/></div>}
+      {digitalTwinOpen && <div id="iau-digital-twin-workspace"><DigitalTwinWorkspace key={twinBuildingId+'|'+twinDeedId} focusBuildingId={twinBuildingId} focusDeedId={twinDeedId} buildings={approvedBuildings} onOpenBuilding={setViewTarget} canManage={isAdmin} linked={{assets,accounting:accountingRecords,assetState:assetLinkState,accountingState:accountingLinkState}}/></div>}
 
       <BuildingExcelImportManager
         buildings={buildings}

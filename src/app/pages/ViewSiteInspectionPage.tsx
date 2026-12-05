@@ -520,6 +520,7 @@ export const ViewSiteInspectionPage: React.FC = () => {
           <p className="mt-1 font-mono text-sm text-muted-foreground">{record.inspectionNumber}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {(isAdmin||hasPermission('central_buildings','canView'))&&record.buildingId&&<Button variant="outline" onClick={()=>navigate('/buildings/registry?twinBuilding='+encodeURIComponent(record.buildingId!))}>عرض المبنى على الخريطة الذكية</Button>}
           {canPrint && (
             <Button variant="outline" onClick={() => openInspectionReport(record)}>
               <Printer className="ml-2 h-4 w-4" />
