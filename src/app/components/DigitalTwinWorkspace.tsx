@@ -58,7 +58,16 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const [selected,setSelected]=useState<Selection>(null);
   const [linkMode,setLinkMode]=useState(false);
   const [pendingPoint,setPendingPoint]=useState<[number,number]|null>(null);
-  useEffect(()=>{setLinkMode(false);setPendingPoint(null);},[mapId]);
+  const [drawing,setDrawing]=useState(false);
+  const [vertices,setVertices]=useState<[number,number][]>([]);
+  const [activeVertex,setActiveVertex]=useState<number|null>(null);
+  const [editTarget,setEditTarget]=useState<DigitalTwinFeature|null>(null);
+  const [geometryConfirmed,setGeometryConfirmed]=useState(false);
+  const [geometrySaving,setGeometrySaving]=useState(false);
+  const [geometryError,setGeometryError]=useState('');
+  const stopDrawing=()=>{setDrawing(false);setVertices([]);setActiveVertex(null);setEditTarget(null);setGeometryConfirmed(false);setGeometryError('');};
+  useEffect(()=>{setLinkMode(false);setPendingPoint(null);stopDrawing();},[mapId]);
+  useEffect(()=>setGeometryConfirmed(false),[vertices]);
   useEffect(()=>{
     const ac=new AbortController();setLoading(true);setError('');
     digitalTwinApi.maps(ac.signal).then(r=>{
@@ -116,6 +125,25 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     return result.isValid()?result:null;
   },[located,shapeRows,showPoints]);
   const selectedFeature=selected?.kind==='feature'?features.find(f=>f.id===selected.id):undefined;
+  const addVertex=(p:[number,number])=>{
+    if(geometrySaving||p.some(v=>!Number.isFinite(v)||v<0||v>1))return;
+    if(activeVertex!==null){setVertices(old=>old.map((v,i)=>i===activeVertex?p:v));setActiveVertex(null);}
+    else setVertices(old=>old.length>=200?old:[...old,p]);
+  };
+  const startDrawing=(feature?:DigitalTwinFeature)=>{
+    setLinkMode(false);setPendingPoint(null);setCampus('');setSearch('');setShowShapes(true);
+    setEditTarget(feature||null);setDrawing(true);setActiveVertex(null);setGeometryError('');setGeometryConfirmed(false);
+    const rings=feature?.geometry.type==='Polygon'?feature.geometry.coordinates:undefined;
+    setVertices(Array.isArray(rings)&&Array.isArray(rings[0])?rings[0].slice(0,-1) as [number,number][]:[]);
+  };
+  const saveGeometry=async()=>{
+    if(!activeMap||!editTarget?.updatedAt||vertices.length<3||!geometryConfirmed||geometrySaving)return;
+    setGeometrySaving(true);setGeometryError('');
+    try{
+      const updated=await digitalTwinApi.updateGeometry(activeMap.id,editTarget.id,{vertices,expectedUpdatedAt:editTarget.updatedAt,confirmed:true});
+      setFeatures(prev=>prev.map(f=>f.id===updated.id?updated:f));setSelected({kind:'feature',id:updated.id});stopDrawing();
+    }catch(e){setGeometryError(e instanceof Error?e.message:'تعذر حفظ المضلع');}finally{setGeometrySaving(false);}
+  };
   const selectedBuilding=selected?.kind==='building'?byId.get(selected.id):selectedFeature?.buildingId?byId.get(selectedFeature.buildingId):undefined;
   const changeFilter=(setter:(v:string)=>void,value:string)=>{setter(value);setSelected(null);};
   const imageSpace=activeMap?.coordinateSpace==='image_normalized';
@@ -125,7 +153,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   }):[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 05</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 06</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
       <p className="mt-1 text-xs text-slate-300">عرض مكاني ثنائي الأبعاد للبيانات المسجلة — لا يمثل رفعًا مساحيًا معتمدًا.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
@@ -145,7 +173,14 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       {uploadError&&<p role="alert" className="text-xs text-amber-200">{uploadError}</p>}
     </div>}
     {error&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">تعذر تحميل خرائط GIS: {error}. يمكن عرض إحداثيات السجل.</p>}
-    {canLink&&<div className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-700 bg-slate-800 p-3"><Button onClick={()=>{setLinkMode(v=>!v);setPendingPoint(null);setSelected(null);setCampus('');setSearch('');setShowShapes(true);}} className="bg-cyan-700 text-white hover:bg-cyan-600">{linkMode?'إنهاء وضع الربط':'ربط موقع بالمخطط'}</Button><span className="text-xs text-slate-300">{linkMode?'اضغط على نقطة داخل المخطط ثم اختر السجل من لوحة الربط.':'وضع إداري — الربط بالنقاط يحفظ كمسودة، وليس حدودًا مساحية.'}</span></div>}
+    {canLink&&<div className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-700 bg-slate-800 p-3"><Button disabled={geometrySaving} onClick={()=>{stopDrawing();setLinkMode(v=>!v);setPendingPoint(null);setSelected(null);setCampus('');setSearch('');setShowShapes(true);}} className="bg-cyan-700 text-white hover:bg-cyan-600">{linkMode?'إنهاء وضع الربط':'ربط موقع بالمخطط'}</Button><span className="text-xs text-slate-300">{linkMode?'اضغط على نقطة داخل المخطط ثم اختر السجل من لوحة الربط.':'وضع إداري — الربط بالنقاط يحفظ كمسودة، وليس حدودًا مساحية.'}</span></div>}
+    {canLink&&<div className="mx-4 mb-3 space-y-2 rounded-xl border border-cyan-700 bg-slate-800 p-3">
+      <div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-cyan-200">محرر الأشكال الهندسية</strong><Button size="sm" disabled={geometrySaving||drawing} onClick={()=>startDrawing()} className="bg-cyan-700 text-white">رسم مضلع جديد</Button>
+      {selectedFeature?.status==='draft'&&selectedFeature.updatedAt&&['Point','Polygon'].includes(selectedFeature.geometry.type)&&<Button size="sm" variant="outline" disabled={geometrySaving||drawing} className="bg-slate-900 text-white" onClick={()=>startDrawing(selectedFeature)}>تعديل الشكل المحدد</Button>}
+      {drawing&&<><Button size="sm" variant="outline" disabled={!vertices.length||geometrySaving} className="bg-slate-900 text-white" onClick={()=>{setVertices(v=>v.slice(0,-1));setActiveVertex(null);}}>تراجع عن آخر رأس</Button><Button size="sm" variant="outline" disabled={activeVertex===null||geometrySaving} className="bg-slate-900 text-white" onClick={()=>{setVertices(v=>v.filter((_,i)=>i!==activeVertex));setActiveVertex(null);}}>حذف الرأس المحدد</Button><Button size="sm" variant="outline" disabled={geometrySaving} className="bg-slate-900 text-white" onClick={()=>{setVertices([]);setActiveVertex(null);}}>مسح الرسم المؤقت</Button><Button size="sm" variant="outline" disabled={geometrySaving} onClick={stopDrawing} className="bg-slate-900 text-white">إلغاء الرسم</Button></>}
+      </div><p className="text-xs text-slate-300">{drawing?(activeVertex===null?'اضغط لرسم الرؤوس بالتتابع (3–200). لتعديل رأس اضغط عليه ثم على موضعه الجديد.':'تم تحديد رأس؛ اضغط موضعه الجديد.'):'يمكن تحويل نقطة مرتبطة إلى مضلع مع الحفاظ على السجل الأصلي.'} الحدود صورية غير مساحية.</p>
+      {drawing&&<p className="text-xs text-cyan-200">الرؤوس: {vertices.length} / 200 {editTarget?' · تعديل ارتباط قائم':' · شكل جديد'}</p>}
+    </div>}
     {featureError&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">{featureError}</p>}
     <div className="grid gap-3 px-4 pb-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 overflow-hidden rounded-xl border border-slate-600">
@@ -155,7 +190,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
         </div>
         <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
-          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null}/>
+          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&drawing?addVertex:canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null} draftVertices={drawing?vertices:[]} activeVertex={activeVertex} onVertex={drawing&&!geometrySaving?setActiveVertex:undefined}/>
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
@@ -167,6 +202,8 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="flex flex-wrap gap-4 bg-slate-800 p-3 text-xs"><span className="text-emerald-300">● مرتبط بصك</span><span className="text-amber-300">● غير مرتبط بصك</span><span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
       </div>
       <aside className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+        {canLink&&drawing&&activeMap&&!editTarget&&<DigitalTwinPointLinkPanel key={activeMap.id+'-polygon'} mapId={activeMap.id} point={null} vertices={vertices} onCancel={stopDrawing} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});stopDrawing();}}/>}
+        {canLink&&drawing&&editTarget&&<section className="space-y-2 rounded-xl border border-cyan-700 bg-slate-900 p-3"><h3 className="font-bold text-cyan-200">تعديل حدود الموقع المرتبط</h3><p className="text-xs">{editTarget.label||'الموقع المحدد'} — لن يتغير السجل المرتبط.</p><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={geometryConfirmed} disabled={geometrySaving||vertices.length<3} onChange={e=>setGeometryConfirmed(e.target.checked)}/> أؤكد مراجعة الحدود الصورية</label><Button disabled={geometrySaving||vertices.length<3||!geometryConfirmed} onClick={()=>void saveGeometry()} className="w-full bg-cyan-700 text-white">{geometrySaving?'جارٍ الحفظ...':'حفظ تعديل المضلع كمسودة'}</Button>{geometryError&&<p role="alert" className="text-xs text-amber-200">{geometryError}</p>}</section>}
         {canLink&&linkMode&&activeMap&&<DigitalTwinPointLinkPanel key={activeMap.id} mapId={activeMap.id} point={pendingPoint} onCancel={()=>{setLinkMode(false);setPendingPoint(null);}} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});setLinkMode(false);setPendingPoint(null);}}/>}
         <h3 className="flex items-center gap-2 font-black"><Building2 className="h-5 w-5 text-cyan-300"/> معلومات الموقع المحدد</h3>
         {selectedBuilding?<DigitalTwinPropertyInfo key={selectedBuilding.id} building={selectedBuilding} feature={selectedFeature} linked={linked} onOpen={()=>onOpenBuilding(selectedBuilding)}/>
@@ -177,6 +214,6 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}</div></button>)}</div></div>
       </aside>
     </div>
-    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخطط الأصلي C1؛ اعتماد الحدود وأدوات الرسم والمجسمات في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
+    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخطط الأصلي C1؛ أدوات رسم الحدود الصورية متاحة للمسؤول؛ الاعتماد المساحي والمجسمات في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
   </section>;
 };
