@@ -1,0 +1,149 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import L, { type LatLngBoundsExpression, type LatLngTuple } from 'leaflet';
+import type { GeoJsonObject } from 'geojson';
+import 'leaflet/dist/leaflet.css';
+import { Building2, Globe, Layers, MapPin, Maximize2, Minimize2, RefreshCw, Search } from 'lucide-react';
+import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
+import type { MosqueBuilding } from '../api/mosques';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { NativeSelect } from './ui/native-select';
+
+type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void };
+type Selection = { kind: 'building'; id: string } | { kind: 'feature'; id: string } | { kind: 'empty' } | null;
+const normalized = (v: unknown) => String(v ?? '').trim().toLocaleLowerCase('ar');
+const position = (b: MosqueBuilding): LatLngTuple | null => {
+  const {latitude,longitude}=b;
+  if (typeof latitude !== 'number' || typeof longitude !== 'number' || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || Math.abs(latitude)>90 || Math.abs(longitude)>180 || (latitude===0&&longitude===0)) return null;
+  return [latitude,longitude];
+};
+const featureColor = (kind: DigitalTwinFeature['kind']) => kind==='building'?'#10b981':kind==='vacant_land'?'#0ea5e9':'#94a3b8';
+const label = (b: MosqueBuilding) => b.name || b.buildingNumber || 'مبنى دون اسم';
+const match = (b: MosqueBuilding, q: string) => [b.name,b.buildingNumber,b.city,b.district,b.campusLocation,b.deed?.deedNumber].some(v=>normalized(v).includes(q));
+const FitMap = ({ bounds, expanded }: { bounds: LatLngBoundsExpression; expanded: boolean }) => {
+  const map = useMap();
+  useEffect(()=>{map.fitBounds(bounds,{padding:[35,35],maxZoom:17});},[map,bounds]);
+  useEffect(()=>{const frame=requestAnimationFrame(()=>map.invalidateSize());return()=>cancelAnimationFrame(frame);},[map,expanded]);
+  return null;
+};
+const EmptyClick = ({ onEmpty }: { onEmpty: () => void }) => { useMapEvents({click:onEmpty}); return null; };
+
+export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding }) => {
+  const [maps,setMaps]=useState<DigitalTwinMap[]>([]);
+  const [mapId,setMapId]=useState('registry');
+  const [features,setFeatures]=useState<DigitalTwinFeature[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [featureLoading,setFeatureLoading]=useState(false);
+  const [error,setError]=useState('');
+  const [featureError,setFeatureError]=useState('');
+  const [revision,setRevision]=useState(0);
+  const [campus,setCampus]=useState('');
+  const [search,setSearch]=useState('');
+  const [showPoints,setShowPoints]=useState(true);
+  const [showShapes,setShowShapes]=useState(true);
+  const [expanded,setExpanded]=useState(false);
+  const [selected,setSelected]=useState<Selection>(null);
+  useEffect(()=>{
+    const ac=new AbortController();setLoading(true);setError('');
+    digitalTwinApi.maps(ac.signal).then(r=>{
+      if(ac.signal.aborted)return;
+      setMaps(r.maps);
+      setMapId(id=>id==='registry'||r.maps.some(m=>m.id===id)?id:'registry');
+    }).catch(e=>{if(!ac.signal.aborted){setMaps([]);setMapId('registry');setError(e instanceof Error?e.message:'تعذر تحميل خرائط GIS');}})
+    .finally(()=>{if(!ac.signal.aborted)setLoading(false);});
+    return ()=>ac.abort();
+  },[revision]);
+  useEffect(()=>{
+    const ac=new AbortController();setFeatures([]);setFeatureError('');setSelected(null);
+    if(mapId==='registry'){setFeatureLoading(false);return ()=>ac.abort();}
+    setFeatureLoading(true);
+    digitalTwinApi.features(mapId,ac.signal).then(r=>{if(!ac.signal.aborted)setFeatures(r.features);})
+      .catch(e=>{if(!ac.signal.aborted)setFeatureError(e instanceof Error?e.message:'تعذر تحميل الأشكال');})
+      .finally(()=>{if(!ac.signal.aborted)setFeatureLoading(false);});
+    return ()=>ac.abort();
+  },[mapId,revision]);
+  const activeMap=maps.find(m=>m.id===mapId);
+  const campuses=useMemo(()=>Array.from(new Set(buildings.map(b=>b.campusLocation?.trim()).filter((v):v is string=>Boolean(v)))).sort((a,b)=>a.localeCompare(b,'ar')),[buildings]);
+  const byId=useMemo(()=>new Map(buildings.map(b=>[b.id,b])),[buildings]);
+  const q=normalized(search);
+  const visibleBuildings=useMemo(()=>buildings.filter(b=>(!campus||b.campusLocation?.trim()===campus)&&match(b,q)),[buildings,campus,q]);
+  const located=useMemo(()=>visibleBuildings.flatMap(b=>{const p=position(b);return p?[{b,p}]:[];}),[visibleBuildings]);
+  const shapeRows=useMemo(()=>{
+    if(activeMap?.coordinateSpace!=='wgs84'||!showShapes)return [];
+    return features.flatMap(f=>{
+      const b=f.buildingId?byId.get(f.buildingId):undefined;
+      if(campus&&(!b||b.campusLocation?.trim()!==campus))return [];
+      if(q&&!normalized(f.label).includes(q)&&!(b&&match(b,q)))return [];
+      try {
+        const layer=L.geoJSON(f.geometry as GeoJsonObject);
+        const bounds=layer.getBounds();
+        return bounds.isValid()?[{f,bounds}]:[];
+      }catch{return [];}
+    });
+  },[features,activeMap?.coordinateSpace,showShapes,byId,q,campus]);
+  const bounds=useMemo(()=>{
+    const result=L.latLngBounds([]);
+    if(showPoints)located.forEach(({p})=>result.extend(p));
+    shapeRows.forEach(({bounds})=>result.extend(bounds));
+    return result.isValid()?result:null;
+  },[located,shapeRows,showPoints]);
+  const selectedFeature=selected?.kind==='feature'?features.find(f=>f.id===selected.id):undefined;
+  const selectedBuilding=selected?.kind==='building'?byId.get(selected.id):selectedFeature?.buildingId?byId.get(selectedFeature.buildingId):undefined;
+  const changeFilter=(setter:(v:string)=>void,value:string)=>{setter(value);setSelected(null);};
+  const imageSpace=activeMap?.coordinateSpace==='image_normalized';
+  const fields=selectedBuilding?[
+    ['رقم المبنى',selectedBuilding.buildingNumber],['الموقع الجامعي',selectedBuilding.campusLocation],['المدينة',selectedBuilding.city],['الحي',selectedBuilding.district],
+    ['رقم الصك',selectedBuilding.deed?.deedNumber || (selectedBuilding.deedId?'مرتبط — الرقم غير متاح':'غير مرتبط')],
+    ['الاستخدام',selectedBuilding.primaryUse],['عدد الأدوار',selectedBuilding.floorsCount],
+    ['المساحة المبنية (م²)',selectedBuilding.builtUpArea],['الصور',selectedBuilding.photos?.length ?? 0],
+    ['الإحداثيات المسجلة',position(selectedBuilding)?.join(' ، ')]
+  ]:[];
+  return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 02</div>
+      <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
+      <p className="mt-1 text-xs text-slate-300">عرض مكاني ثنائي الأبعاد للبيانات المسجلة — لا يمثل رفعًا مساحيًا معتمدًا.</p></div>
+      <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
+    </header>
+    <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      {[['المباني المطابقة',visibleBuildings.length],['إحداثيات مسجلة',located.length],['بلا إحداثيات صالحة',visibleBuildings.length-located.length],['خرائط GIS المتاحة',loading?'…':error?'—':maps.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-700 bg-slate-800/70 p-3"><div className="text-xs text-slate-300">{k}</div><strong className="mt-1 block text-2xl text-cyan-200">{v}</strong></div>)}
+    </div>
+    <div className="grid gap-3 px-4 pb-4 md:grid-cols-3">
+      <label className="space-y-1 text-xs font-bold">مصدر الخريطة<NativeSelect className="bg-slate-800 text-white" value={mapId} onChange={e=>changeFilter(setMapId,e.target.value)}><option value="registry">الخريطة الجغرافية — إحداثيات السجل</option>{maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.status==='draft'?' (مسودة)':''}</option>)}</NativeSelect></label>
+      <label className="space-y-1 text-xs font-bold">الحرم / الموقع الجامعي<NativeSelect className="bg-slate-800 text-white" value={campus} onChange={e=>changeFilter(setCampus,e.target.value)}><option value="">جميع المواقع</option>{campuses.map(v=><option key={v} value={v}>{v}</option>)}</NativeSelect></label>
+      <label className="space-y-1 text-xs font-bold">بحث مكاني<div className="relative"><Search className="absolute right-3 top-3 h-4 w-4 text-slate-400"/><Input className="bg-slate-800 pr-9 text-white" value={search} onChange={e=>changeFilter(setSearch,e.target.value)} placeholder="اسم المبنى، الرقم، الصك، المدينة، الحي"/></div></label>
+    </div>
+    {error&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">تعذر تحميل خرائط GIS: {error}. يمكن عرض إحداثيات السجل.</p>}
+    {featureError&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">{featureError}</p>}
+    <div className="grid gap-3 px-4 pb-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-slate-600">
+        <div className="flex flex-wrap items-center gap-3 bg-slate-800 p-3 text-xs">
+          <Layers className="h-4 w-4 text-cyan-300"/><label className="flex items-center gap-1"><input type="checkbox" checked={showPoints} onChange={e=>{setShowPoints(e.target.checked);setSelected(null);}}/> نقاط المباني</label>
+          <label className="flex items-center gap-1"><input type="checkbox" checked={showShapes} onChange={e=>{setShowShapes(e.target.checked);setSelected(null);}}/> الأشكال الجغرافية</label>
+          <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
+        </div>
+        <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
+          {imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>المخطط الصوري غير جاهز للعرض</strong><p className="text-sm text-slate-400">تُضاف خلفية المخطط وأدوات الربط في المرحلة الثالثة. لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
+          :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
+            <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
+            <FitMap bounds={bounds} expanded={expanded}/><EmptyClick onEmpty={()=>setSelected({kind:'empty'})}/>
+            {showPoints&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selectedBuilding?.id===b.id?10:7} pathOptions={{color:selectedBuilding?.id===b.id?'#f8fafc':'#065f46',fillColor:b.deedId?'#10b981':'#f59e0b',fillOpacity:.9,weight:2,bubblingMouseEvents:false}} eventHandlers={{click:()=>setSelected({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
+            {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status} data={f.geometry as GeoJsonObject} style={{color:featureColor(f.kind),fillOpacity:.25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:8,color:featureColor(f.kind),bubblingMouseEvents:false})} eventHandlers={{click:()=>setSelected({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
+          </MapContainer>:<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-slate-400"/><strong>لا توجد مواقع قابلة للعرض وفق الاختيار الحالي</strong><p className="text-sm text-slate-400">غيّر الفلاتر أو فعّل الطبقات. لا يتم إنشاء إحداثيات بديلة.</p></div>}
+        </div>
+        <div className="flex flex-wrap gap-4 bg-slate-800 p-3 text-xs"><span className="text-emerald-300">● مرتبط بصك</span><span className="text-amber-300">● غير مرتبط بصك</span><span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
+      </div>
+      <aside className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+        <h3 className="flex items-center gap-2 font-black"><Building2 className="h-5 w-5 text-cyan-300"/> معلومات الموقع المحدد</h3>
+        {selectedBuilding?<><h4 className="text-lg font-bold text-cyan-200">{label(selectedBuilding)}</h4><dl className="space-y-1 text-xs">{fields.map(([k,v])=><div key={k} className="flex justify-between gap-2 rounded bg-slate-900/60 p-2"><dt className="text-slate-300">{k}</dt><dd className="text-left font-semibold">{v??'غير متوفر'}</dd></div>)}</dl><Button className="w-full bg-cyan-700 text-white hover:bg-cyan-600" onClick={()=>onOpenBuilding(selectedBuilding)}>عرض البطاقة الكاملة</Button></>
+        :selectedFeature&&selectedFeature.kind!=='unregistered'?<div className="rounded bg-slate-900 p-3 text-sm"><strong>{selectedFeature.label||'موقع مرتبط بطبقة GIS'}</strong><p className="mt-2 text-slate-300">بيانات السجل التفصيلية غير متاحة في هذه الواجهة.</p></div>
+        :selected?<div className="rounded bg-slate-900 p-4 text-sm"><strong>غير متوفر في الطبقة المعروضة</strong><p className="mt-2 text-slate-400">لا توجد بطاقة مرتبطة عند هذا الموضع وفق الخرائط والفلاتر الحالية. لا يعني ذلك أن الأرض غير مملوكة أو أن المبنى غير موجود.</p></div>
+        :<p className="rounded bg-slate-900 p-3 text-sm text-slate-300">اختر نقطة من الخريطة أو مبنى من القائمة.</p>}
+        <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}</div></button>)}</div></div>
+      </aside>
+    </div>
+    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">مخططات الحرم الجامعي والربط المساحي وأدوات الرسم والمجسمات: مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
+  </section>;
+};
