@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import { Building2, Camera, ChevronLeft, ChevronRight, FileText, Layers, MapPin, ShieldCheck, Download, ExternalLink } from 'lucide-react';
+import { Building2, Camera, ChevronLeft, ChevronRight, FileText, Download, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { apiJson } from '../../lib/http';
 import { usePermissions } from '../../context/PermissionsContext';
@@ -14,12 +14,12 @@ import { Button } from './ui/button';
 export type LinkedDataState='loading'|'ready'|'error'|'partial'|'restricted';
 export type TwinLinkedData={assets:AssetRecord[];accounting:AccountingTransformationRecord[];assetState:LinkedDataState;accountingState:LinkedDataState};
 const stateText:Record<LinkedDataState,string>={loading:'جارٍ التحميل',ready:'متاح',error:'تعذر تحميل البيانات',partial:'بيانات غير مكتملة',restricted:'غير مصرح'};
-const number=(v:unknown)=>v===null||v===undefined||v===''?'غير متوفر':String(v);
+const displayValue=(v:unknown)=>v===null||v===undefined||v===''?'غير متوفر':String(v);
 const area=(v:unknown)=>v===null||v===undefined||v===''?'غير متوفر':String(v)+' م²';
 const statuses:Record<string,string>={active:'قائم / نشط',maintenance:'صيانة',under_construction:'قيد الإنشاء',temporarily_closed:'مغلق مؤقتًا',out_of_service:'خارج الخدمة',not_existing:'غير قائم',other:'أخرى'};
 const landStatuses:Record<string,string>={DRAFT:'مسودة',UNDER_REVIEW:'قيد التحقق',VERIFIED_VACANT:'شاغرة بعد التحقق',PARTIALLY_OCCUPIED:'مشغولة جزئيًا',OCCUPIED:'مشغولة بالكامل',ALLOCATED:'مخصصة'};
-const Details=({rows}:{rows:Array<[string,unknown]>})=><dl className="space-y-1 text-xs">{rows.map(([k,v])=><div key={k} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-2 rounded-lg bg-slate-950/60 p-2"><dt className="text-slate-300">{k}</dt><dd className="break-words text-left font-semibold text-slate-100">{number(v)}</dd></div>)}</dl>;
-const Count=({label,value,state='ready'}:{label:string;value:number|null;state?:LinkedDataState})=><div className="rounded-xl border border-slate-700 bg-slate-900 p-2"><div className="text-xs text-slate-300">{label}</div><strong className="mt-1 block text-lg text-cyan-200">{state==='ready'&&value!==null?value:state==='partial'&&value!==null?'≥ '+value:'—'}</strong>{state!=='ready'&&<span className="text-[11px] text-slate-400">{stateText[state]}</span>}</div>;
+const Details=({rows}:{rows:Array<[string,unknown]>})=><dl className="space-y-1 text-xs">{rows.map(([k,v])=><div key={k} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-2 rounded-lg bg-slate-950/60 p-2"><dt className="text-slate-300">{k}</dt><dd className="break-words text-left font-semibold text-slate-100">{displayValue(v)}</dd></div>)}</dl>;
+const Count=({label,value,state='ready'}:{label:string;value:number|null;state?:LinkedDataState})=><div className="rounded-xl border border-slate-700 bg-slate-900 p-2"><div className="text-xs text-slate-300">{label}</div><strong className="mt-1 block text-lg text-cyan-200">{state==='ready'&&value!==null?value:state==='partial'&&value!==null?'≥ '+value:'—'}</strong>{(state!=='ready'||value===null)&&<span className="text-[11px] text-slate-400">{state==='ready'?'غير متوفر':stateText[state]}</span>}</div>;
 const Photo=({building}:{building:MosqueBuilding})=>{
   const photos=useMemo(()=>[...(building.photos??[])].sort((a,b)=>Number(Boolean(b.isPrimary))-Number(Boolean(a.isPrimary))),[building.photos]);
   const [index,setIndex]=useState(0);
@@ -72,7 +72,7 @@ export const DigitalTwinPropertyInfo=({building,feature,linked,onOpen}:{building
   const accountingState=can('accounting_transformation')?linked.accountingState:'restricted';
   const loadDoc=async(id:string,name:string)=>{
     if(download)return;setDownload(id);setError('');
-    try{const blob=await mosqueApi.buildingDocumentBlob(building.id,id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name||'building-document';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    try{const blob=await mosqueApi.buildingDocumentBlob(building.id,id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name||'building-document';document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
     catch{setError('تعذر تنزيل المستند أو لا تتوفر صلاحية الوصول إليه.');}finally{setDownload(null);}
   };
   const tabs=[['summary','نظرة عامة'],['documents','المرفقات'],['links','الارتباطات']] as const;
