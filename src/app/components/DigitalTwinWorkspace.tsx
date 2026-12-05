@@ -11,8 +11,9 @@ import { Input } from './ui/input';
 import { NativeSelect } from './ui/native-select';
 import { DigitalTwinPlanCanvas } from './DigitalTwinPlanCanvas';
 import { DigitalTwinPointLinkPanel } from './DigitalTwinPointLinkPanel';
+import { DigitalTwinPropertyInfo, DigitalTwinLandInfo, type TwinLinkedData } from './DigitalTwinPropertyInfo';
 
-type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean };
+type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean; linked: TwinLinkedData };
 type Selection = { kind: 'building'; id: string } | { kind: 'feature'; id: string } | { kind: 'empty' } | null;
 const normalized = (v: unknown) => String(v ?? '').trim().toLocaleLowerCase('ar');
 const position = (b: MosqueBuilding): LatLngTuple | null => {
@@ -37,7 +38,7 @@ const FocusBuilding = ({ point }: { point: LatLngTuple | null }) => {
 };
 const EmptyClick = ({ onEmpty }: { onEmpty: () => void }) => { useMapEvents({click:onEmpty}); return null; };
 
-export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding,canManage }) => {
+export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding,canManage,linked }) => {
   const [sourceFile,setSourceFile]=useState<File|null>(null);
   const [uploading,setUploading]=useState(false);
   const [uploadError,setUploadError]=useState('');
@@ -122,16 +123,9 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     const b=f.buildingId?byId.get(f.buildingId):undefined;
     return (!campus||Boolean(b&&b.campusLocation?.trim()===campus))&&(!q||normalized(f.label).includes(q)||Boolean(b&&match(b,q)));
   }):[];
-  const fields=selectedBuilding?[
-    ['رقم المبنى',selectedBuilding.buildingNumber],['الموقع الجامعي',selectedBuilding.campusLocation],['المدينة',selectedBuilding.city],['الحي',selectedBuilding.district],
-    ['رقم الصك',selectedBuilding.deed?.deedNumber || (selectedBuilding.deedId?'مرتبط — الرقم غير متاح':'غير مرتبط')],
-    ['الاستخدام',selectedBuilding.primaryUse],['عدد الأدوار',selectedBuilding.floorsCount],
-    ['المساحة المبنية (م²)',selectedBuilding.builtUpArea],['الصور',selectedBuilding.photos?.length ?? 0],
-    ['الإحداثيات المسجلة',position(selectedBuilding)?.join(' ، ')]
-  ]:[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 04</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 05</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
       <p className="mt-1 text-xs text-slate-300">عرض مكاني ثنائي الأبعاد للبيانات المسجلة — لا يمثل رفعًا مساحيًا معتمدًا.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
@@ -153,7 +147,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     {error&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">تعذر تحميل خرائط GIS: {error}. يمكن عرض إحداثيات السجل.</p>}
     {canLink&&<div className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-700 bg-slate-800 p-3"><Button onClick={()=>{setLinkMode(v=>!v);setPendingPoint(null);setSelected(null);setCampus('');setSearch('');setShowShapes(true);}} className="bg-cyan-700 text-white hover:bg-cyan-600">{linkMode?'إنهاء وضع الربط':'ربط موقع بالمخطط'}</Button><span className="text-xs text-slate-300">{linkMode?'اضغط على نقطة داخل المخطط ثم اختر السجل من لوحة الربط.':'وضع إداري — الربط بالنقاط يحفظ كمسودة، وليس حدودًا مساحية.'}</span></div>}
     {featureError&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">{featureError}</p>}
-    <div className="grid gap-3 px-4 pb-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid gap-3 px-4 pb-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 overflow-hidden rounded-xl border border-slate-600">
         <div className="flex flex-wrap items-center gap-3 bg-slate-800 p-3 text-xs">
           <Layers className="h-4 w-4 text-cyan-300"/><label className="flex items-center gap-1"><input type="checkbox" checked={showPoints} disabled={imageSpace} onChange={e=>{setShowPoints(e.target.checked);setSelected(null);}}/> نقاط المباني</label>
@@ -175,7 +169,8 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       <aside className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3">
         {canLink&&linkMode&&activeMap&&<DigitalTwinPointLinkPanel key={activeMap.id} mapId={activeMap.id} point={pendingPoint} onCancel={()=>{setLinkMode(false);setPendingPoint(null);}} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});setLinkMode(false);setPendingPoint(null);setRevision(v=>v+1);}}/>}
         <h3 className="flex items-center gap-2 font-black"><Building2 className="h-5 w-5 text-cyan-300"/> معلومات الموقع المحدد</h3>
-        {selectedBuilding?<><h4 className="text-lg font-bold text-cyan-200">{label(selectedBuilding)}</h4><dl className="space-y-1 text-xs">{fields.map(([k,v])=><div key={k} className="flex justify-between gap-2 rounded bg-slate-900/60 p-2"><dt className="text-slate-300">{k}</dt><dd className="text-left font-semibold">{v??'غير متوفر'}</dd></div>)}</dl><Button className="w-full bg-cyan-700 text-white hover:bg-cyan-600" onClick={()=>onOpenBuilding(selectedBuilding)}>عرض البطاقة الكاملة</Button></>
+        {selectedBuilding?<DigitalTwinPropertyInfo key={selectedBuilding.id} building={selectedBuilding} feature={selectedFeature} linked={linked} onOpen={()=>onOpenBuilding(selectedBuilding)}/>
+        :selectedFeature?.kind==='vacant_land'?<DigitalTwinLandInfo key={selectedFeature.id} feature={selectedFeature}/>
         :selectedFeature&&selectedFeature.kind!=='unregistered'?<div className="rounded bg-slate-900 p-3 text-sm"><strong>{selectedFeature.label||'موقع مرتبط بطبقة GIS'}</strong><p className="mt-2 text-slate-300">بيانات السجل التفصيلية غير متاحة في هذه الواجهة.</p></div>
         :selected?<div className="rounded bg-slate-900 p-4 text-sm"><strong>غير متوفر في الطبقة المعروضة</strong><p className="mt-2 text-slate-400">لا توجد بطاقة مرتبطة عند هذا الموضع وفق الخرائط والفلاتر الحالية. لا يعني ذلك أن الأرض غير مملوكة أو أن المبنى غير موجود.</p></div>
         :<p className="rounded bg-slate-900 p-3 text-sm text-slate-300">اختر نقطة من الخريطة أو مبنى من القائمة.</p>}
