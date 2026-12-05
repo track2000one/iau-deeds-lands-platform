@@ -11,7 +11,8 @@ import { getAssetCentralBuildingId,getAccountingCentralBuildingId } from '../uti
 import { formatBuildingRegistrationTime } from '../utils/buildingRegistrationTime';
 import { Button } from './ui/button';
 
-export type LinkedDataState='loading'|'ready'|'error'|'partial'|'restricted';
+import { selectExplicitTwinLinks, type LinkedDataState } from '../utils/digitalTwinLinks';
+export type { LinkedDataState } from '../utils/digitalTwinLinks';
 export type TwinLinkedData={assets:AssetRecord[];accounting:AccountingTransformationRecord[];assetState:LinkedDataState;accountingState:LinkedDataState};
 const stateText:Record<LinkedDataState,string>={loading:'جارٍ التحميل',ready:'متاح',error:'تعذر تحميل البيانات',partial:'بيانات غير مكتملة',restricted:'غير مصرح'};
 const displayValue=(v:unknown)=>v===null||v===undefined||v===''?'غير متوفر':String(v);
@@ -66,8 +67,8 @@ export const DigitalTwinPropertyInfo=({building,feature,linked,onOpen}:{building
   const [tab,setTab]=useState<'summary'|'documents'|'links'>('summary');
   const [download,setDownload]=useState<string|null>(null);
   const [error,setError]=useState('');
-  const assets=useMemo(()=>linked.assets.filter(a=>getAssetCentralBuildingId(a)===building.id),[linked.assets,building.id]);
-  const accounting=useMemo(()=>linked.accounting.filter(a=>getAccountingCentralBuildingId(a)===building.id),[linked.accounting,building.id]);
+  const assets=useMemo(()=>selectExplicitTwinLinks(linked.assets,building.id,getAssetCentralBuildingId),[linked.assets,building.id]);
+  const accounting=useMemo(()=>selectExplicitTwinLinks(linked.accounting,building.id,getAccountingCentralBuildingId),[linked.accounting,building.id]);
   const assetState=can('assets')?linked.assetState:'restricted';
   const accountingState=can('accounting_transformation')?linked.accountingState:'restricted';
   const loadDoc=async(id:string,name:string)=>{
