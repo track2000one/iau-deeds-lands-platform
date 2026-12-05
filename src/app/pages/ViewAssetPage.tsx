@@ -1,3 +1,4 @@
+import { getAssetCentralBuildingId } from '../utils/centralBuildingLink';
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
@@ -513,6 +514,7 @@ export const ViewAssetPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {(isAdmin||hasPermission('central_buildings','canView'))&&getAssetCentralBuildingId(asset)&&<Button variant="outline" onClick={()=>navigate('/buildings/registry?twinBuilding='+encodeURIComponent(getAssetCentralBuildingId(asset)))}><MapPin className="h-4 w-4"/> عرض المبنى على الخريطة الذكية</Button>}
           <Button variant="outline" onClick={() => returnToAssetList()}>
             <ArrowRight className="ml-2 h-4 w-4" />
             العودة
