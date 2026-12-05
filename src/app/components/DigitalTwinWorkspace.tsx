@@ -155,7 +155,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
         </div>
         <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
-          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id} expanded={expanded} onPoint={canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null}/>
+          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null}/>
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
@@ -167,7 +167,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="flex flex-wrap gap-4 bg-slate-800 p-3 text-xs"><span className="text-emerald-300">● مرتبط بصك</span><span className="text-amber-300">● غير مرتبط بصك</span><span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
       </div>
       <aside className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3">
-        {canLink&&linkMode&&activeMap&&<DigitalTwinPointLinkPanel key={activeMap.id} mapId={activeMap.id} point={pendingPoint} onCancel={()=>{setLinkMode(false);setPendingPoint(null);}} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});setLinkMode(false);setPendingPoint(null);setRevision(v=>v+1);}}/>}
+        {canLink&&linkMode&&activeMap&&<DigitalTwinPointLinkPanel key={activeMap.id} mapId={activeMap.id} point={pendingPoint} onCancel={()=>{setLinkMode(false);setPendingPoint(null);}} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});setLinkMode(false);setPendingPoint(null);}}/>}
         <h3 className="flex items-center gap-2 font-black"><Building2 className="h-5 w-5 text-cyan-300"/> معلومات الموقع المحدد</h3>
         {selectedBuilding?<DigitalTwinPropertyInfo key={selectedBuilding.id} building={selectedBuilding} feature={selectedFeature} linked={linked} onOpen={()=>onOpenBuilding(selectedBuilding)}/>
         :selectedFeature?.kind==='vacant_land'?<DigitalTwinLandInfo key={selectedFeature.id} feature={selectedFeature}/>
