@@ -63,6 +63,7 @@ import { Textarea } from '../components/ui/textarea';
 import { BuildingExcelImportManager, getPendingBuildingImport, isPendingImportedBuilding } from '../components/BuildingExcelImportManager';
 import { CentralBuildingsReports } from '../components/CentralBuildingsReports';
 import { DigitalTwinWorkspace } from '../components/DigitalTwinWorkspace';
+import type { LinkedDataState } from '../components/DigitalTwinPropertyInfo';
 import { CentralBuildingPhotos } from '../components/CentralBuildingPhotos';
 import { CentralBuildingDocuments } from '../components/CentralBuildingDocuments';
 import { CentralBuildingCover } from '../components/CentralBuildingCover';
@@ -247,6 +248,8 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
   >([]);
   const [loading, setLoading] = useState(true);
   const [usageLoading, setUsageLoading] = useState(true);
+  const [assetLinkState,setAssetLinkState]=useState<LinkedDataState>('loading');
+  const [accountingLinkState,setAccountingLinkState]=useState<LinkedDataState>('loading');
   const [saving, setSaving] = useState(false);
   const [migrating, setMigrating] = useState(false);
   const [search, setSearch] = useState('');
@@ -299,6 +302,8 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
     const shouldShowFullLoader = buildings.length === 0;
     if (shouldShowFullLoader) setLoading(true);
     setUsageLoading(true);
+    setAssetLinkState(canViewAssets?'loading':'restricted');
+    setAccountingLinkState(canViewAccounting?'loading':'restricted');
 
     let buildingLoadSucceeded = false;
     try {
@@ -320,6 +325,8 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
     }
 
     if (!buildingLoadSucceeded) {
+      setAssetLinkState(canViewAssets?'error':'restricted');
+      setAccountingLinkState(canViewAccounting?'error':'restricted');
       setUsageLoading(false);
       return;
     }
@@ -336,6 +343,8 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
           : Promise.resolve({ items: [] as AccountingTransformationRecord[] }),
       ]);
 
+      setAssetLinkState(!canViewAssets?'restricted':assetResult.status==='fulfilled'?'ready':'error');
+      setAccountingLinkState(!canViewAccounting?'restricted':accountingResult.status==='rejected'?'error':accountingResult.value.truncated||accountingResult.value.total>(accountingResult.value.items?.length??0)?'partial':'ready');
       setAssets(assetResult.status === 'fulfilled' ? assetResult.value || [] : []);
       setAccountingRecords(
         accountingResult.status === 'fulfilled'
@@ -1004,7 +1013,7 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
         </div>
       </section>
 
-      {digitalTwinOpen && <div id="iau-digital-twin-workspace"><DigitalTwinWorkspace buildings={approvedBuildings} onOpenBuilding={setViewTarget} canManage={isAdmin}/></div>}
+      {digitalTwinOpen && <div id="iau-digital-twin-workspace"><DigitalTwinWorkspace buildings={approvedBuildings} onOpenBuilding={setViewTarget} canManage={isAdmin} linked={{assets,accounting:accountingRecords,assetState:assetLinkState,accountingState:accountingLinkState}}/></div>}
 
       <BuildingExcelImportManager
         buildings={buildings}
