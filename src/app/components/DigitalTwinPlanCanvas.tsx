@@ -3,7 +3,7 @@ import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
 import { Button } from './ui/button';
 
-type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean};
+type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null};
 const pathForRing=(ring:unknown):string=>{
   if(!Array.isArray(ring)||ring.length<4)return '';
   const valid=ring.every(p=>Array.isArray(p)&&p.length===2&&p.every((v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1));
@@ -13,7 +13,7 @@ const pathForRing=(ring:unknown):string=>{
 const polygon=(rings:unknown)=>Array.isArray(rings)?rings.map(pathForRing).filter(Boolean).join(' '):'';
 const pathFor=(f:DigitalTwinFeature)=>f.geometry.type==='Polygon'?polygon(f.geometry.coordinates):f.geometry.type==='MultiPolygon'&&Array.isArray(f.geometry.coordinates)?f.geometry.coordinates.map(polygon).join(' '):'';
 const color=(f:DigitalTwinFeature)=>f.kind==='building'?'#10b981':f.kind==='vacant_land'?'#0ea5e9':'#94a3b8';
-export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,onSelect,onEmpty,selectedId,expanded})=>{
+export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,onSelect,onEmpty,selectedId,expanded,onPoint,pendingPoint})=>{
   const [url,setUrl]=useState('');
   const [error,setError]=useState('');
   const [zoom,setZoom]=useState(1);
@@ -38,7 +38,15 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,onSelect,onEmp
     </div>
     {error?<p role="alert" className="p-4 text-amber-200">{error}</p>:!url?<p className="p-4 text-slate-300">جارٍ تحميل المخطط الأصلي...</p>:
       <div className="min-h-0 flex-1 overflow-auto" dir="ltr">
-        <svg viewBox="0 0 1600 914" style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label="مخطط الراكة الحرم الغربي C1" onClick={onEmpty}>
+        <svg viewBox="0 0 1600 914" style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label="مخطط الراكة الحرم الغربي C1" onClick={event=>{
+          if(!onPoint){onEmpty();return;}
+          const svg=event.currentTarget,matrix=svg.getScreenCTM();
+          if(!matrix)return;
+          const p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;
+          const local=p.matrixTransform(matrix.inverse());
+          const x=local.x/1600,y=local.y/914;
+          if(x>=0&&x<=1&&y>=0&&y<=1)onPoint([x,y]);
+        }}>
           <image href={url} width={1600} height={914} preserveAspectRatio="xMidYMid meet"/>
           {features.map(f=>{
             const path=pathFor(f);const coord=f.geometry.coordinates;
@@ -47,6 +55,7 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,onSelect,onEmp
             if(f.geometry.type==='Point'&&Array.isArray(coord)&&coord.length===2&&coord.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))return <circle key={f.id} cx={coord[0]*1600} cy={coord[1]*914} r={9} {...props}><title>{f.label||'موقع على المخطط'}</title></circle>;
             return null;
           })}
+          {pendingPoint&&<g pointerEvents="none"><circle cx={pendingPoint[0]*1600} cy={pendingPoint[1]*914} r="15" fill="none" stroke="#ef4444" strokeWidth="3"/><path d={`M${pendingPoint[0]*1600-22} ${pendingPoint[1]*914}h44 M${pendingPoint[0]*1600} ${pendingPoint[1]*914-22}v44`} stroke="#ef4444" strokeWidth="2"/></g>}
         </svg>
       </div>}
     <p className="border-t border-slate-700 p-2 text-xs text-slate-300">المصدر الأصلي محفوظ دون قص أو تعديل. حدود النقر ليست حدودًا مساحية؛ {features.length} شكل ظاهر وفق الفلاتر الحالية.</p>

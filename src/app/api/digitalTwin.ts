@@ -12,7 +12,18 @@ export type DigitalTwinFeature = {
   status: 'draft' | 'published' | 'archived';
   buildingId?: string | null; vacantLandId?: string | null;
 };
+export type DigitalTwinLinkOptions = {
+  buildings: Array<{id:string;buildingNumber:string;name?:string|null;campusLocation?:string|null;city?:string|null;district?:string|null;deed?:{deedNumber:string}|null;linked:boolean}>;
+  lands: Array<{id:string;code:string;name:string;campus:string;deed?:{deedNumber:string}|null;linked:boolean}>;
+  landAvailable:boolean;
+};
+export type DigitalTwinPointLink = {
+  kind:'building'|'vacant_land'|'unregistered';recordId?:string;label?:string;
+  coordinates:[number,number];confirmed:true;
+};
 export const digitalTwinApi = {
+  linkOptions: (id:string,signal?:AbortSignal)=>apiJson<DigitalTwinLinkOptions>('/api/digital-twin/maps/'+encodeURIComponent(id)+'/link-options',{signal}),
+  createPointLink:(id:string,input:DigitalTwinPointLink)=>apiJson<DigitalTwinFeature>('/api/digital-twin/maps/'+encodeURIComponent(id)+'/point-links',{method:'POST',body:JSON.stringify(input)}),
   uploadC1: (file: File) => apiJson<DigitalTwinMap>('/api/digital-twin/maps/c1-source',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:file},60000),
   source: async (id: string, signal?: AbortSignal) => {
     const res=await authenticatedFetch('/api/digital-twin/maps/'+encodeURIComponent(id)+'/source',{signal});
