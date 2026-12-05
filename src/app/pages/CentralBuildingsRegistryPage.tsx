@@ -1004,7 +1004,7 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
         </div>
       </section>
 
-      {digitalTwinOpen && <div id="iau-digital-twin-workspace"><DigitalTwinWorkspace buildings={approvedBuildings} onOpenBuilding={setViewTarget}/></div>}
+      {digitalTwinOpen && <div id="iau-digital-twin-workspace"><DigitalTwinWorkspace buildings={approvedBuildings} onOpenBuilding={setViewTarget} canManage={isAdmin}/></div>}
 
       <BuildingExcelImportManager
         buildings={buildings}

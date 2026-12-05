@@ -9,8 +9,9 @@ import type { MosqueBuilding } from '../api/mosques';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { NativeSelect } from './ui/native-select';
+import { DigitalTwinPlanCanvas } from './DigitalTwinPlanCanvas';
 
-type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void };
+type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean };
 type Selection = { kind: 'building'; id: string } | { kind: 'feature'; id: string } | { kind: 'empty' } | null;
 const normalized = (v: unknown) => String(v ?? '').trim().toLocaleLowerCase('ar');
 const position = (b: MosqueBuilding): LatLngTuple | null => {
@@ -35,7 +36,10 @@ const FocusBuilding = ({ point }: { point: LatLngTuple | null }) => {
 };
 const EmptyClick = ({ onEmpty }: { onEmpty: () => void }) => { useMapEvents({click:onEmpty}); return null; };
 
-export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding }) => {
+export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding,canManage }) => {
+  const [sourceFile,setSourceFile]=useState<File|null>(null);
+  const [uploading,setUploading]=useState(false);
+  const [uploadError,setUploadError]=useState('');
   const [maps,setMaps]=useState<DigitalTwinMap[]>([]);
   const [mapId,setMapId]=useState('registry');
   const [features,setFeatures]=useState<DigitalTwinFeature[]>([]);
@@ -69,6 +73,16 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       .finally(()=>{if(!ac.signal.aborted)setFeatureLoading(false);});
     return ()=>ac.abort();
   },[mapId,revision]);
+  const uploadPlan=async()=>{
+    if(!canManage||!sourceFile||uploading)return;
+    setUploading(true);setUploadError('');
+    try{
+      const created=await digitalTwinApi.uploadC1(sourceFile);
+      setMaps(prev=>[...prev.filter(m=>m.id!==created.id),created]);
+      setMapId(created.id);setCampus('');setSearch('');setSourceFile(null);setRevision(n=>n+1);
+    }catch(e){setUploadError(e instanceof Error?e.message:'تعذر رفع المخطط');}
+    finally{setUploading(false);}
+  };
   const activeMap=maps.find(m=>m.id===mapId);
   const campuses=useMemo(()=>Array.from(new Set(buildings.map(b=>b.campusLocation?.trim()).filter((v):v is string=>Boolean(v)))).sort((a,b)=>a.localeCompare(b,'ar')),[buildings]);
   const byId=useMemo(()=>new Map(buildings.map(b=>[b.id,b])),[buildings]);
@@ -99,6 +113,10 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const selectedBuilding=selected?.kind==='building'?byId.get(selected.id):selectedFeature?.buildingId?byId.get(selectedFeature.buildingId):undefined;
   const changeFilter=(setter:(v:string)=>void,value:string)=>{setter(value);setSelected(null);};
   const imageSpace=activeMap?.coordinateSpace==='image_normalized';
+  const imageFeatures=imageSpace&&showShapes?features.filter(f=>{
+    const b=f.buildingId?byId.get(f.buildingId):undefined;
+    return (!campus||Boolean(b&&b.campusLocation?.trim()===campus))&&(!q||normalized(f.label).includes(q)||Boolean(b&&match(b,q)));
+  }):[];
   const fields=selectedBuilding?[
     ['رقم المبنى',selectedBuilding.buildingNumber],['الموقع الجامعي',selectedBuilding.campusLocation],['المدينة',selectedBuilding.city],['الحي',selectedBuilding.district],
     ['رقم الصك',selectedBuilding.deed?.deedNumber || (selectedBuilding.deedId?'مرتبط — الرقم غير متاح':'غير مرتبط')],
@@ -108,7 +126,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   ]:[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 02</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 03</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
       <p className="mt-1 text-xs text-slate-300">عرض مكاني ثنائي الأبعاد للبيانات المسجلة — لا يمثل رفعًا مساحيًا معتمدًا.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
@@ -121,17 +139,24 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       <label className="space-y-1 text-xs font-bold">الحرم / الموقع الجامعي<NativeSelect className="bg-slate-800 text-white" value={campus} onChange={e=>changeFilter(setCampus,e.target.value)}><option value="">جميع المواقع</option>{campuses.map(v=><option key={v} value={v}>{v}</option>)}</NativeSelect></label>
       <label className="space-y-1 text-xs font-bold">بحث مكاني<div className="relative"><Search className="absolute right-3 top-3 h-4 w-4 text-slate-400"/><Input className="bg-slate-800 pr-9 text-white" value={search} onChange={e=>changeFilter(setSearch,e.target.value)} placeholder="اسم المبنى، الرقم، الصك، المدينة، الحي"/></div></label>
     </div>
+    {canManage&&!loading&&!error&&!maps.some(m=>m.code==='C1-WEST')&&<div className="mx-4 mb-3 space-y-2 rounded-xl border border-cyan-700 bg-slate-800 p-3">
+      <strong className="text-sm text-cyan-200">إدراج المخطط الأصلي للراكة — الحرم الغربي C1</strong>
+      <p className="text-xs text-slate-300">اختر ملف الحرم الغربي.jpeg الأصلي (1600 × 914). يُحفظ كمسودة إدارية خاصة، ويمنع استبداله أو رفع نسخة معدلة.</p>
+      <div className="flex flex-wrap items-center gap-2"><Input type="file" accept=".jpeg,.jpg,image/jpeg" disabled={uploading} className="max-w-md bg-slate-900 text-white" onChange={e=>{setSourceFile(e.target.files?.[0]??null);setUploadError('');}}/><Button disabled={!sourceFile||uploading} onClick={()=>void uploadPlan()} className="bg-cyan-700 text-white hover:bg-cyan-600">{uploading?'جارٍ رفع المخطط...':'رفع المخطط الأصلي كمسودة'}</Button></div>
+      {uploadError&&<p role="alert" className="text-xs text-amber-200">{uploadError}</p>}
+    </div>}
     {error&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">تعذر تحميل خرائط GIS: {error}. يمكن عرض إحداثيات السجل.</p>}
     {featureError&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">{featureError}</p>}
     <div className="grid gap-3 px-4 pb-4 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 overflow-hidden rounded-xl border border-slate-600">
         <div className="flex flex-wrap items-center gap-3 bg-slate-800 p-3 text-xs">
-          <Layers className="h-4 w-4 text-cyan-300"/><label className="flex items-center gap-1"><input type="checkbox" checked={showPoints} onChange={e=>{setShowPoints(e.target.checked);setSelected(null);}}/> نقاط المباني</label>
+          <Layers className="h-4 w-4 text-cyan-300"/><label className="flex items-center gap-1"><input type="checkbox" checked={showPoints} disabled={imageSpace} onChange={e=>{setShowPoints(e.target.checked);setSelected(null);}}/> نقاط المباني</label>
           <label className="flex items-center gap-1"><input type="checkbox" checked={showShapes} onChange={e=>{setShowShapes(e.target.checked);setSelected(null);}}/> الأشكال الجغرافية</label>
           <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
         </div>
         <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
-          {imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>المخطط الصوري غير جاهز للعرض</strong><p className="text-sm text-slate-400">تُضاف خلفية المخطط في المرحلة الثالثة، وأدوات الربط في المراحل التالية. لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
+          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id} expanded={expanded}/>
+          :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
             <FitMap bounds={bounds} expanded={expanded}/><FocusBuilding point={showPoints&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>setSelected({kind:'empty'})}/>
@@ -150,6 +175,6 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}</div></button>)}</div></div>
       </aside>
     </div>
-    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">مخططات الحرم الجامعي والربط المساحي وأدوات الرسم والمجسمات: مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
+    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط المخططات بالسجلات والرفع المساحي وأدوات الرسم والمجسمات: مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
   </section>;
 };
