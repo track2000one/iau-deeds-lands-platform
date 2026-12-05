@@ -150,3 +150,21 @@ const bundles = await Promise.all(
 assert.ok(bundles.some((source) => source.includes(release.id)), 'Bundle and public build manifest must embed same release id');
 console.log(`✓ Release manifest matches bundled application (${release.id})`);
 console.log('All UI and report build contracts passed.');
+
+
+const twinLinksSource=await read('src/app/utils/digitalTwinLinks.ts');
+const twinLinksCompiled=await transform(twinLinksSource,{loader:'ts',format:'esm'});
+const twinLinks=await import('data:text/javascript;base64,'+Buffer.from(twinLinksCompiled.code).toString('base64'));
+const twinFixtures=[{id:'1',buildingId:'real-1',buildingNumber:'A8'},{id:'2',buildingId:'real-2',buildingNumber:'A8'},{id:'3',buildingId:'',buildingNumber:'A8'}];
+assert.deepEqual(twinLinks.selectExplicitTwinLinks(twinFixtures,'real-1',r=>r.buildingId).map(r=>r.id),['1']);
+assert.deepEqual(twinLinks.selectExplicitTwinLinks(twinFixtures,'',r=>r.buildingId),[]);
+assert.equal(twinLinks.twinDataState(false,{status:'fulfilled'}),'restricted');
+assert.equal(twinLinks.twinDataState(true,{status:'rejected'}),'error');
+assert.equal(twinLinks.twinDataState(true,{status:'fulfilled'},true),'partial');
+assert.equal(twinLinks.twinDataState(true,{status:'fulfilled'}),'ready');
+const twinPanel=await read('src/app/components/DigitalTwinPropertyInfo.tsx');
+assert.ok(twinPanel.includes('mosqueApi.buildingPhotoBlob(building.id,photo.id)'));
+assert.ok(twinPanel.includes('mosqueApi.buildingDocumentBlob(building.id,id)'));
+assert.ok(twinPanel.includes('selectExplicitTwinLinks(linked.assets,building.id,getAssetCentralBuildingId)'));
+assert.ok(twinPanel.includes("can('deeds')"));
+console.log('✓ Digital Twin explicit link identity, unavailable/partial states, and authenticated media contracts');
