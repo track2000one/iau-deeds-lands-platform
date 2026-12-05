@@ -184,3 +184,28 @@ assert.equal(intelligence.isWestCampus('الراكة الشمالية'),false);
 assert.deepEqual(intelligence.twinCoverage([buildingFixture,{id:'b2'}],[{buildingId:'b1',geometry:{type:'Point'}},{buildingId:'b1',geometry:{type:'Polygon'}},{buildingId:'other',geometry:{type:'Polygon'}}]),{total:2,linked:1,polygons:1,unlinked:1});
 assert.equal(intelligence.buildingTone(buildingFixture,'status'),'#f59e0b');
 console.log('✓ GIS Arabic search, scoped identity, operational colors and non-duplicated coverage');
+
+
+const projectionSource=await read('src/app/utils/digitalTwinProjection.ts');
+const projectionCompiled=await transform(projectionSource,{loader:'ts',format:'esm'});
+const projection=await import('data:text/javascript;base64,'+Buffer.from(projectionCompiled.code).toString('base64'));
+assert.deepEqual(projection.displayHeight(null),{depth:22,source:'symbolic'});
+assert.deepEqual(projection.displayHeight(3),{depth:30,source:'floors'});
+assert.equal(projection.displayHeight(3,true).depth,0);
+assert.equal(projection.displayHeight(100).depth,70);
+assert.equal(projection.planProjection(90).degrees,55);
+assert.equal(projection.planProjection(0).degrees,15);
+const rectangle=[[0,0],[1,0],[1,1],[0,1],[0,0]];
+const rings=projection.simplePlanRings('Polygon',[rectangle]);
+assert.equal(rings.length,1);
+assert.deepEqual(rings[0],[[0,0],[1600,0],[1600,914],[0,914]]);
+assert.equal(projection.frontWalls(rings[0],30).length,1);
+assert.equal(projection.frontWalls([...rings[0]].reverse(),30).length,1);
+assert.equal(projection.simplePlanRings('Point',[0.5,0.5]).length,0);
+assert.equal(projection.simplePlanRings('Polygon',[rectangle,rectangle]).length,0);
+assert.equal(projection.simplePlanRings('Polygon',[[[0,0],[1,0],[1,1],[0,1]]]).length,0);
+assert.equal(projection.simplePlanRings('MultiPolygon',[[rectangle],[rectangle]]).length,2);
+const planCanvas=await read('src/app/components/DigitalTwinPlanCanvas.tsx');
+assert.ok(planCanvas.includes("const relief=view==='relief'&&!editing"));
+assert.ok(planCanvas.includes("if(editing)setView('2d')"));
+console.log('✓ 2.5D projection, symbolic heights, footprint preservation and 2D editing guard');
