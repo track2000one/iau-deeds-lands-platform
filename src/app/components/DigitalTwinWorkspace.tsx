@@ -10,6 +10,7 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { NativeSelect } from './ui/native-select';
 import { DigitalTwinPlanCanvas } from './DigitalTwinPlanCanvas';
+import { DigitalTwinPointLinkPanel } from './DigitalTwinPointLinkPanel';
 
 type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean };
 type Selection = { kind: 'building'; id: string } | { kind: 'feature'; id: string } | { kind: 'empty' } | null;
@@ -54,6 +55,9 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const [showShapes,setShowShapes]=useState(true);
   const [expanded,setExpanded]=useState(false);
   const [selected,setSelected]=useState<Selection>(null);
+  const [linkMode,setLinkMode]=useState(false);
+  const [pendingPoint,setPendingPoint]=useState<[number,number]|null>(null);
+  useEffect(()=>{setLinkMode(false);setPendingPoint(null);},[mapId]);
   useEffect(()=>{
     const ac=new AbortController();setLoading(true);setError('');
     digitalTwinApi.maps(ac.signal).then(r=>{
@@ -84,6 +88,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     finally{setUploading(false);}
   };
   const activeMap=maps.find(m=>m.id===mapId);
+  const canLink=Boolean(canManage&&activeMap?.code==='C1-WEST'&&activeMap.status==='draft'&&activeMap.sourceSha256&&!featureLoading&&!featureError);
   const campuses=useMemo(()=>Array.from(new Set(buildings.map(b=>b.campusLocation?.trim()).filter((v):v is string=>Boolean(v)))).sort((a,b)=>a.localeCompare(b,'ar')),[buildings]);
   const byId=useMemo(()=>new Map(buildings.map(b=>[b.id,b])),[buildings]);
   const q=normalized(search);
@@ -126,7 +131,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   ]:[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 03</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 04</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
       <p className="mt-1 text-xs text-slate-300">عرض مكاني ثنائي الأبعاد للبيانات المسجلة — لا يمثل رفعًا مساحيًا معتمدًا.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
@@ -146,6 +151,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       {uploadError&&<p role="alert" className="text-xs text-amber-200">{uploadError}</p>}
     </div>}
     {error&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">تعذر تحميل خرائط GIS: {error}. يمكن عرض إحداثيات السجل.</p>}
+    {canLink&&<div className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-700 bg-slate-800 p-3"><Button onClick={()=>{setLinkMode(v=>!v);setPendingPoint(null);setSelected(null);setCampus('');setSearch('');setShowShapes(true);}} className="bg-cyan-700 text-white hover:bg-cyan-600">{linkMode?'إنهاء وضع الربط':'ربط موقع بالمخطط'}</Button><span className="text-xs text-slate-300">{linkMode?'اضغط على نقطة داخل المخطط ثم اختر السجل من لوحة الربط.':'وضع إداري — الربط بالنقاط يحفظ كمسودة، وليس حدودًا مساحية.'}</span></div>}
     {featureError&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">{featureError}</p>}
     <div className="grid gap-3 px-4 pb-4 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 overflow-hidden rounded-xl border border-slate-600">
@@ -155,7 +161,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
         </div>
         <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
-          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id} expanded={expanded}/>
+          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id} expanded={expanded} onPoint={canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null}/>
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
@@ -167,6 +173,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="flex flex-wrap gap-4 bg-slate-800 p-3 text-xs"><span className="text-emerald-300">● مرتبط بصك</span><span className="text-amber-300">● غير مرتبط بصك</span><span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
       </div>
       <aside className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+        {canLink&&linkMode&&activeMap&&<DigitalTwinPointLinkPanel key={activeMap.id} mapId={activeMap.id} point={pendingPoint} onCancel={()=>{setLinkMode(false);setPendingPoint(null);}} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});setLinkMode(false);setPendingPoint(null);setRevision(v=>v+1);}}/>}
         <h3 className="flex items-center gap-2 font-black"><Building2 className="h-5 w-5 text-cyan-300"/> معلومات الموقع المحدد</h3>
         {selectedBuilding?<><h4 className="text-lg font-bold text-cyan-200">{label(selectedBuilding)}</h4><dl className="space-y-1 text-xs">{fields.map(([k,v])=><div key={k} className="flex justify-between gap-2 rounded bg-slate-900/60 p-2"><dt className="text-slate-300">{k}</dt><dd className="text-left font-semibold">{v??'غير متوفر'}</dd></div>)}</dl><Button className="w-full bg-cyan-700 text-white hover:bg-cyan-600" onClick={()=>onOpenBuilding(selectedBuilding)}>عرض البطاقة الكاملة</Button></>
         :selectedFeature&&selectedFeature.kind!=='unregistered'?<div className="rounded bg-slate-900 p-3 text-sm"><strong>{selectedFeature.label||'موقع مرتبط بطبقة GIS'}</strong><p className="mt-2 text-slate-300">بيانات السجل التفصيلية غير متاحة في هذه الواجهة.</p></div>
@@ -175,6 +182,6 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}</div></button>)}</div></div>
       </aside>
     </div>
-    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط المخططات بالسجلات والرفع المساحي وأدوات الرسم والمجسمات: مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
+    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخطط الأصلي C1؛ اعتماد الحدود وأدوات الرسم والمجسمات في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
   </section>;
 };
