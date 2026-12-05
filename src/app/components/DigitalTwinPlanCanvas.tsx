@@ -3,7 +3,7 @@ import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
 import { Button } from './ui/button';
 
-type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null;draftVertices?:[number,number][];activeVertex?:number|null;onVertex?:(index:number)=>void};
+type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];featureColor?:(feature:DigitalTwinFeature)=>string;onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null;draftVertices?:[number,number][];activeVertex?:number|null;onVertex?:(index:number)=>void};
 const pathForRing=(ring:unknown):string=>{
   if(!Array.isArray(ring)||ring.length<4)return '';
   const valid=ring.every(p=>Array.isArray(p)&&p.length===2&&p.every((v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1));
@@ -13,7 +13,7 @@ const pathForRing=(ring:unknown):string=>{
 const polygon=(rings:unknown)=>Array.isArray(rings)?rings.map(pathForRing).filter(Boolean).join(' '):'';
 const pathFor=(f:DigitalTwinFeature)=>f.geometry.type==='Polygon'?polygon(f.geometry.coordinates):f.geometry.type==='MultiPolygon'&&Array.isArray(f.geometry.coordinates)?f.geometry.coordinates.map(polygon).join(' '):'';
 const color=(f:DigitalTwinFeature)=>f.kind==='building'?'#10b981':f.kind==='vacant_land'?'#0ea5e9':'#94a3b8';
-export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,onSelect,onEmpty,selectedId,expanded,onPoint,pendingPoint,draftVertices=[],activeVertex,onVertex})=>{
+export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=color,onSelect,onEmpty,selectedId,expanded,onPoint,pendingPoint,draftVertices=[],activeVertex,onVertex})=>{
   const [url,setUrl]=useState('');
   const [error,setError]=useState('');
   const [zoom,setZoom]=useState(1);
@@ -50,7 +50,7 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,onSelect,onEmp
           <image href={url} width={1600} height={914} preserveAspectRatio="xMidYMid meet"/>
           {features.map(f=>{
             const path=pathFor(f);const coord=f.geometry.coordinates;
-            const props={fill:color(f),fillOpacity:.32,stroke:selectedId===f.id?'#fff':color(f),strokeWidth:selectedId===f.id?5:3,role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/1600,local.y/914]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
+            const props={fill:featureColor(f),fillOpacity:.32,stroke:selectedId===f.id?'#fff':featureColor(f),strokeWidth:selectedId===f.id?5:3,role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/1600,local.y/914]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
             if(path)return <path key={f.id} d={path} fillRule="evenodd" {...props}><title>{f.label||'موقع على المخطط'}</title></path>;
             if(f.geometry.type==='Point'&&Array.isArray(coord)&&coord.length===2&&coord.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))return <circle key={f.id} cx={coord[0]*1600} cy={coord[1]*914} r={9} {...props}><title>{f.label||'موقع على المخطط'}</title></circle>;
             return null;

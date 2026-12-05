@@ -13,9 +13,11 @@ import { DigitalTwinPlanCanvas } from './DigitalTwinPlanCanvas';
 import { DigitalTwinPointLinkPanel } from './DigitalTwinPointLinkPanel';
 import { DigitalTwinPropertyInfo, DigitalTwinLandInfo, type TwinLinkedData } from './DigitalTwinPropertyInfo';
 
+import { normalizeTwinText, isWestCampus, emptyTwinFilters, twinField, matchesTwinBuilding, buildingTone, geometryKind, twinCoverage, twinStatuses, type TwinFilters } from '../utils/digitalTwinIntelligence';
+
 type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean; linked: TwinLinkedData };
 type Selection = { kind: 'building'; id: string } | { kind: 'feature'; id: string } | { kind: 'empty' } | null;
-const normalized = (v: unknown) => String(v ?? '').trim().toLocaleLowerCase('ar');
+const normalized = normalizeTwinText;
 const position = (b: MosqueBuilding): LatLngTuple | null => {
   const {latitude,longitude}=b;
   if (typeof latitude !== 'number' || typeof longitude !== 'number' || !Number.isFinite(latitude) || !Number.isFinite(longitude)
@@ -24,7 +26,7 @@ const position = (b: MosqueBuilding): LatLngTuple | null => {
 };
 const featureColor = (kind: DigitalTwinFeature['kind']) => kind==='building'?'#10b981':kind==='vacant_land'?'#0ea5e9':'#94a3b8';
 const label = (b: MosqueBuilding) => b.name || b.buildingNumber || 'مبنى دون اسم';
-const match = (b: MosqueBuilding, q: string) => [b.name,b.buildingNumber,b.city,b.district,b.campusLocation,b.deed?.deedNumber].some(v=>normalized(v).includes(q));
+
 const FitMap = ({ bounds, expanded }: { bounds: LatLngBoundsExpression; expanded: boolean }) => {
   const map = useMap();
   useEffect(()=>{map.fitBounds(bounds,{padding:[35,35],maxZoom:17});},[map,bounds]);
@@ -45,6 +47,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const [maps,setMaps]=useState<DigitalTwinMap[]>([]);
   const [mapId,setMapId]=useState('registry');
   const [features,setFeatures]=useState<DigitalTwinFeature[]>([]);
+  const [loadedFeatureMap,setLoadedFeatureMap]=useState('');
   const [loading,setLoading]=useState(true);
   const [featureLoading,setFeatureLoading]=useState(false);
   const [error,setError]=useState('');
@@ -52,6 +55,13 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const [revision,setRevision]=useState(0);
   const [campus,setCampus]=useState('');
   const [search,setSearch]=useState('');
+  const [filters,setFilters]=useState<TwinFilters>(emptyTwinFilters);
+  const [tone,setTone]=useState<'deed'|'status'>('status');
+  const [kinds,setKinds]=useState<DigitalTwinFeature['kind'][]>(['building','vacant_land','unregistered']);
+  const [geometryTypes,setGeometryTypes]=useState<string[]>(['point','polygon']);
+  const [publication,setPublication]=useState('');
+  const [sortOrder,setSortOrder]=useState('number');
+  const clearFilters=()=>{setSearch('');setCampus('');setFilters(emptyTwinFilters);setPublication('');setKinds(['building','vacant_land','unregistered']);setGeometryTypes(['point','polygon']);setShowPoints(true);setShowShapes(true);setSelected(null);};
   const [showPoints,setShowPoints]=useState(true);
   const [showShapes,setShowShapes]=useState(true);
   const [expanded,setExpanded]=useState(false);
@@ -79,10 +89,10 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     return ()=>ac.abort();
   },[revision]);
   useEffect(()=>{
-    const ac=new AbortController();setFeatures([]);setFeatureError('');setSelected(null);
+    const ac=new AbortController();setFeatures([]);setLoadedFeatureMap('');setFeatureError('');setSelected(null);
     if(mapId==='registry'){setFeatureLoading(false);return ()=>ac.abort();}
     setFeatureLoading(true);
-    digitalTwinApi.features(mapId,ac.signal).then(r=>{if(!ac.signal.aborted)setFeatures(r.features);})
+    digitalTwinApi.features(mapId,ac.signal).then(r=>{if(!ac.signal.aborted){setFeatures(r.features);setLoadedFeatureMap(mapId);}})
       .catch(e=>{if(!ac.signal.aborted)setFeatureError(e instanceof Error?e.message:'تعذر تحميل الأشكال');})
       .finally(()=>{if(!ac.signal.aborted)setFeatureLoading(false);});
     return ()=>ac.abort();
@@ -99,31 +109,39 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   };
   const activeMap=maps.find(m=>m.id===mapId);
   const canLink=Boolean(canManage&&activeMap?.code==='C1-WEST'&&activeMap.status==='draft'&&activeMap.sourceSha256&&!featureLoading&&!featureError);
-  const campuses=useMemo(()=>Array.from(new Set(buildings.map(b=>b.campusLocation?.trim()).filter((v):v is string=>Boolean(v)))).sort((a,b)=>a.localeCompare(b,'ar')),[buildings]);
   const byId=useMemo(()=>new Map(buildings.map(b=>[b.id,b])),[buildings]);
   const q=normalized(search);
   const linkedBuildingIds=useMemo(()=>new Set(features.flatMap(f=>f.buildingId?[f.buildingId]:[])),[features]);
-  const visibleBuildings=useMemo(()=>buildings.filter(b=>(mapId==='registry'||linkedBuildingIds.has(b.id))&&(!campus||b.campusLocation?.trim()===campus)&&match(b,q)),[buildings,mapId,linkedBuildingIds,campus,q]);
+  const scopedBuildings=useMemo(()=>buildings.filter(b=>mapId==='registry'||(activeMap?.code==='C1-WEST'?isWestCampus(b.campusLocation):linkedBuildingIds.has(b.id))),[buildings,mapId,activeMap?.code,linkedBuildingIds]);
+  const campuses=useMemo(()=>Array.from(new Set(scopedBuildings.map(b=>twinField(b.campusLocation)))).sort((a,b)=>a.localeCompare(b,'ar')),[scopedBuildings]);
+  const coverageReady=Boolean(activeMap?.code==='C1-WEST'&&!featureLoading&&!featureError&&loadedFeatureMap===mapId);
+  const coverage=twinCoverage(scopedBuildings,features);
+  const effectiveFilters=coverageReady?filters:{...filters,coverage:''};
+  const visibleBuildings=useMemo(()=>scopedBuildings.filter(b=>matchesTwinBuilding(b,q,campus,effectiveFilters,coverageReady?linkedBuildingIds:null)).sort((a,b)=>String(sortOrder==='name'?a.name:sortOrder==='district'?a.district:sortOrder==='city'?a.city:a.buildingNumber).localeCompare(String(sortOrder==='name'?b.name:sortOrder==='district'?b.district:sortOrder==='city'?b.city:b.buildingNumber),'ar',{numeric:true})),[scopedBuildings,q,campus,filters,coverageReady,linkedBuildingIds,sortOrder]);
+  const visibleIds=useMemo(()=>new Set(visibleBuildings.map(b=>b.id)),[visibleBuildings]);
   const located=useMemo(()=>visibleBuildings.flatMap(b=>{const p=position(b);return p?[{b,p}]:[];}),[visibleBuildings]);
+  const buildingFiltersActive=Boolean(campus||Object.values(effectiveFilters).some(Boolean));
+  const filteredFeatures=useMemo(()=>features.filter(f=>{
+    if(!kinds.includes(f.kind)||!geometryTypes.includes(geometryKind(f))||(publication&&f.status!==publication))return false;
+    if(f.kind==='building')return Boolean(f.buildingId&&visibleIds.has(f.buildingId));
+    return !buildingFiltersActive&&(!q||q.split(' ').every(term=>normalized(f.label).includes(term)));
+  }),[features,kinds,geometryTypes,publication,visibleIds,buildingFiltersActive,q]);
   const shapeRows=useMemo(()=>{
     if(activeMap?.coordinateSpace!=='wgs84'||!showShapes)return [];
-    return features.flatMap(f=>{
-      const b=f.buildingId?byId.get(f.buildingId):undefined;
-      if(campus&&(!b||b.campusLocation?.trim()!==campus))return [];
-      if(q&&!normalized(f.label).includes(q)&&!(b&&match(b,q)))return [];
-      try {
-        const layer=L.geoJSON(f.geometry as GeoJsonObject);
-        const bounds=layer.getBounds();
-        return bounds.isValid()?[{f,bounds}]:[];
-      }catch{return [];}
+    return filteredFeatures.flatMap(f=>{
+      try{const layer=L.geoJSON(f.geometry as GeoJsonObject);const bounds=layer.getBounds();return bounds.isValid()?[{f,bounds}]:[];}catch{return [];}
     });
-  },[features,activeMap?.coordinateSpace,showShapes,byId,q,campus]);
+  },[activeMap?.coordinateSpace,showShapes,filteredFeatures]);
+  const pointLayer=showPoints&&kinds.includes('building')&&geometryTypes.includes('point')&&!publication;
+  const shapeTone=(f:DigitalTwinFeature)=>f.kind==='building'?buildingTone(f.buildingId?byId.get(f.buildingId):undefined,tone):featureColor(f.kind);
+  const optionValues=(key:'city'|'district'|'ownershipType'|'primaryUse'|'operationalStatus')=>Array.from(new Set(scopedBuildings.filter(b=>(!campus||twinField(b.campusLocation)===campus)&&(key!=='district'||!filters.city||twinField(b.city)===filters.city)).map(b=>twinField(b[key])))).sort((a,b)=>a.localeCompare(b,'ar'));
+  const deedOptions=Array.from(new Map(scopedBuildings.filter(b=>b.deedId).map(b=>[b.deedId!,b.deed?.deedNumber||'رقم غير متاح'])).entries());
   const bounds=useMemo(()=>{
     const result=L.latLngBounds([]);
-    if(showPoints)located.forEach(({p})=>result.extend(p));
+    if(pointLayer)located.forEach(({p})=>result.extend(p));
     shapeRows.forEach(({bounds})=>result.extend(bounds));
     return result.isValid()?result:null;
-  },[located,shapeRows,showPoints]);
+  },[located,shapeRows,pointLayer]);
   const selectedFeature=selected?.kind==='feature'?features.find(f=>f.id===selected.id):undefined;
   const addVertex=(p:[number,number])=>{
     if(geometrySaving||p.some(v=>!Number.isFinite(v)||v<0||v>1))return;
@@ -131,7 +149,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     else setVertices(old=>old.length>=200?old:[...old,p]);
   };
   const startDrawing=(feature?:DigitalTwinFeature)=>{
-    setLinkMode(false);setPendingPoint(null);setCampus('');setSearch('');setShowShapes(true);
+    setLinkMode(false);setPendingPoint(null);clearFilters();
     setEditTarget(feature||null);setDrawing(true);setActiveVertex(null);setGeometryError('');setGeometryConfirmed(false);
     const rings=feature?.geometry.type==='Polygon'?feature.geometry.coordinates:undefined;
     setVertices(Array.isArray(rings)&&Array.isArray(rings[0])?rings[0].slice(0,-1) as [number,number][]:[]);
@@ -147,25 +165,33 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const selectedBuilding=selected?.kind==='building'?byId.get(selected.id):selectedFeature?.buildingId?byId.get(selectedFeature.buildingId):undefined;
   const changeFilter=(setter:(v:string)=>void,value:string)=>{setter(value);setSelected(null);};
   const imageSpace=activeMap?.coordinateSpace==='image_normalized';
-  const imageFeatures=imageSpace&&showShapes?features.filter(f=>{
-    const b=f.buildingId?byId.get(f.buildingId):undefined;
-    return (!campus||Boolean(b&&b.campusLocation?.trim()===campus))&&(!q||normalized(f.label).includes(q)||Boolean(b&&match(b,q)));
-  }):[];
+  const imageFeatures=imageSpace&&showShapes?filteredFeatures:[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 06</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 07</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
       <p className="mt-1 text-xs text-slate-300">عرض مكاني ثنائي الأبعاد للبيانات المسجلة — لا يمثل رفعًا مساحيًا معتمدًا.</p></div>
-      <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
+      <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading||drawing||linkMode||geometrySaving} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
     </header>
     <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
       {[['المباني المطابقة',visibleBuildings.length],['إحداثيات مسجلة',located.length],['بلا إحداثيات صالحة',visibleBuildings.length-located.length],['خرائط GIS المتاحة',loading?'…':error?'—':maps.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-700 bg-slate-800/70 p-3"><div className="text-xs text-slate-300">{k}</div><strong className="mt-1 block text-2xl text-cyan-200">{v}</strong></div>)}
     </div>
     <div className="grid gap-3 px-4 pb-4 md:grid-cols-3">
-      <label className="space-y-1 text-xs font-bold">مصدر الخريطة<NativeSelect className="bg-slate-800 text-white" value={mapId} onChange={e=>{setFeatures([]);setCampus('');changeFilter(setMapId,e.target.value);}}><option value="registry">الخريطة الجغرافية — إحداثيات السجل</option>{maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.status==='draft'?' (مسودة)':''}</option>)}</NativeSelect></label>
-      <label className="space-y-1 text-xs font-bold">الحرم / الموقع الجامعي<NativeSelect className="bg-slate-800 text-white" value={campus} onChange={e=>changeFilter(setCampus,e.target.value)}><option value="">جميع المواقع</option>{campuses.map(v=><option key={v} value={v}>{v}</option>)}</NativeSelect></label>
-      <label className="space-y-1 text-xs font-bold">بحث مكاني<div className="relative"><Search className="absolute right-3 top-3 h-4 w-4 text-slate-400"/><Input className="bg-slate-800 pr-9 text-white" value={search} onChange={e=>changeFilter(setSearch,e.target.value)} placeholder="اسم المبنى، الرقم، الصك، المدينة، الحي"/></div></label>
+      <label className="space-y-1 text-xs font-bold">مصدر الخريطة<NativeSelect className="bg-slate-800 text-white" value={mapId} disabled={drawing||linkMode||geometrySaving} onChange={e=>{setFeatures([]);clearFilters();changeFilter(setMapId,e.target.value);}}><option value="registry">الخريطة الجغرافية — إحداثيات السجل</option>{maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.status==='draft'?' (مسودة)':''}</option>)}</NativeSelect></label>
+      <label className="space-y-1 text-xs font-bold">الحرم / الموقع الجامعي<NativeSelect className="bg-slate-800 text-white" value={campus} disabled={drawing||linkMode} onChange={e=>{setFilters(emptyTwinFilters);changeFilter(setCampus,e.target.value);}}><option value="">جميع المواقع</option>{campuses.map(v=><option key={v} value={v}>{v==='__missing__'?'غير محدد':v}</option>)}</NativeSelect></label>
+      <label className="space-y-1 text-xs font-bold">بحث مكاني<div className="relative"><Search className="absolute right-3 top-3 h-4 w-4 text-slate-400"/><Input className="bg-slate-800 pr-9 text-white" value={search} disabled={drawing||linkMode} onChange={e=>changeFilter(setSearch,e.target.value)} placeholder="اسم المبنى، الرقم، الصك، المدينة، الحي"/></div></label>
     </div>
+    <section className="mx-4 mb-3 space-y-3 rounded-xl border border-slate-600 bg-slate-800/70 p-3" aria-label="الفلاتر المكانية المتقدمة">
+      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-cyan-200">البحث والتصفية المتقدمة</strong><Button size="sm" variant="outline" className="bg-slate-900 text-white" disabled={drawing||linkMode} onClick={clearFilters}>إعادة ضبط الفلاتر والطبقات</Button></div>
+      <fieldset disabled={drawing||linkMode} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {([['city','city','اسم المدينة'],['district','district','اسم الحي'],['ownership','ownershipType','نوع الملكية'],['use','primaryUse','الاستخدام'],['status','operationalStatus','الحالة التشغيلية']] as const).map(([key,field,title])=><label key={key} className="space-y-1 text-xs">{title}<NativeSelect className="bg-slate-900 text-white" value={filters[key]} onChange={e=>{setFilters(old=>({...old,[key]:e.target.value,...(key==='city'?{district:''}:{})}));setSelected(null);}}><option value="">الكل</option>{optionValues(field).map(v=><option key={v} value={v}>{key==='status'?(twinStatuses[v==='__missing__'?'missing':v]?.label||v):v==='__missing__'?'غير محدد':v}</option>)}</NativeSelect></label>)}
+        <label className="space-y-1 text-xs">الصك<NativeSelect className="bg-slate-900 text-white" value={filters.deed} onChange={e=>{setFilters(v=>({...v,deed:e.target.value}));setSelected(null);}}><option value="">جميع الصكوك</option><option value="linked">مرتبط بصك</option><option value="unlinked">غير مرتبط بصك</option>{deedOptions.map(([id,n])=><option key={id} value={'id:'+id}>{n}</option>)}</NativeSelect></label>
+        <label className="space-y-1 text-xs">الربط بالمخطط<NativeSelect className="bg-slate-900 text-white" disabled={!coverageReady} value={coverageReady?filters.coverage:''} onChange={e=>{setFilters(v=>({...v,coverage:e.target.value}));setSelected(null);}}><option value="">الكل</option><option value="linked">مرتبط بالمخطط</option><option value="unlinked">غير مرتبط بالمخطط</option></NativeSelect></label>
+        <label className="space-y-1 text-xs">فرز النتائج<NativeSelect className="bg-slate-900 text-white" value={sortOrder} onChange={e=>setSortOrder(e.target.value)}><option value="number">رقم المبنى</option><option value="name">اسم المبنى</option><option value="city">المدينة</option><option value="district">الحي</option></NativeSelect></label>
+      </fieldset>
+      <p className="text-xs text-slate-400">فلاتر خصائص المباني تستبعد الأراضي والمواقع التي لا تتوفر لها هذه الخصائص، دون افتراض بيانات عنها. البحث يدعم الأرقام العربية والإنجليزية والكلمات المتعددة.</p>
+      {coverageReady&&<div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[['مباني نطاق C1',coverage.total],['مرتبطة بالمخطط',coverage.linked],['لها مضلع صوري',coverage.polygons],['بانتظار الربط',coverage.unlinked]].map(([k,v])=><div key={k} className="rounded-lg border border-slate-700 bg-slate-950 p-2"><p className="text-xs text-slate-400">{k}</p><strong className="text-lg text-cyan-200">{v}</strong></div>)}<p className="col-span-full text-xs">اكتمال الربط: {coverage.total?Math.round(100*coverage.linked/coverage.total)+'%':'غير قابل للحساب'} — يشمل مباني النطاق قبل الفلاتر، والارتباطات المسودة والمنشورة المصرح بعرضها.</p></div>}
+    </section>
     {canManage&&!loading&&!error&&!maps.some(m=>m.code==='C1-WEST')&&<div className="mx-4 mb-3 space-y-2 rounded-xl border border-cyan-700 bg-slate-800 p-3">
       <strong className="text-sm text-cyan-200">إدراج المخطط الأصلي للراكة — الحرم الغربي C1</strong>
       <p className="text-xs text-slate-300">اختر ملف الحرم الغربي.jpeg الأصلي (1600 × 914). يُحفظ كمسودة إدارية خاصة، ويمنع استبداله أو رفع نسخة معدلة.</p>
@@ -173,7 +199,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       {uploadError&&<p role="alert" className="text-xs text-amber-200">{uploadError}</p>}
     </div>}
     {error&&<p role="alert" className="mx-4 mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">تعذر تحميل خرائط GIS: {error}. يمكن عرض إحداثيات السجل.</p>}
-    {canLink&&<div className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-700 bg-slate-800 p-3"><Button disabled={geometrySaving} onClick={()=>{stopDrawing();setLinkMode(v=>!v);setPendingPoint(null);setSelected(null);setCampus('');setSearch('');setShowShapes(true);}} className="bg-cyan-700 text-white hover:bg-cyan-600">{linkMode?'إنهاء وضع الربط':'ربط موقع بالمخطط'}</Button><span className="text-xs text-slate-300">{linkMode?'اضغط على نقطة داخل المخطط ثم اختر السجل من لوحة الربط.':'وضع إداري — الربط بالنقاط يحفظ كمسودة، وليس حدودًا مساحية.'}</span></div>}
+    {canLink&&<div className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-700 bg-slate-800 p-3"><Button disabled={geometrySaving} onClick={()=>{stopDrawing();setLinkMode(v=>!v);setPendingPoint(null);clearFilters();}} className="bg-cyan-700 text-white hover:bg-cyan-600">{linkMode?'إنهاء وضع الربط':'ربط موقع بالمخطط'}</Button><span className="text-xs text-slate-300">{linkMode?'اضغط على نقطة داخل المخطط ثم اختر السجل من لوحة الربط.':'وضع إداري — الربط بالنقاط يحفظ كمسودة، وليس حدودًا مساحية.'}</span></div>}
     {canLink&&<div className="mx-4 mb-3 space-y-2 rounded-xl border border-cyan-700 bg-slate-800 p-3">
       <div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-cyan-200">محرر الأشكال الهندسية</strong><Button size="sm" disabled={geometrySaving||drawing} onClick={()=>startDrawing()} className="bg-cyan-700 text-white">رسم مضلع جديد</Button>
       {selectedFeature?.status==='draft'&&selectedFeature.updatedAt&&['Point','Polygon'].includes(selectedFeature.geometry.type)&&<Button size="sm" variant="outline" disabled={geometrySaving||drawing} className="bg-slate-900 text-white" onClick={()=>startDrawing(selectedFeature)}>تعديل الشكل المحدد</Button>}
@@ -186,20 +212,26 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       <div className="min-w-0 overflow-hidden rounded-xl border border-slate-600">
         <div className="flex flex-wrap items-center gap-3 bg-slate-800 p-3 text-xs">
           <Layers className="h-4 w-4 text-cyan-300"/><label className="flex items-center gap-1"><input type="checkbox" checked={showPoints} disabled={imageSpace} onChange={e=>{setShowPoints(e.target.checked);setSelected(null);}}/> نقاط المباني</label>
-          <label className="flex items-center gap-1"><input type="checkbox" checked={showShapes} onChange={e=>{setShowShapes(e.target.checked);setSelected(null);}}/> الأشكال الجغرافية</label>
+          <label className="flex items-center gap-1"><input type="checkbox" checked={showShapes} disabled={drawing||linkMode} onChange={e=>{setShowShapes(e.target.checked);setSelected(null);}}/> الأشكال الجغرافية</label>
+          <fieldset disabled={drawing||linkMode} className="flex flex-wrap items-center gap-3">
+            {([['building','المباني'],['vacant_land','الأراضي الشاغرة'],['unregistered','غير المدرج']] as const).map(([key,name])=><label key={key} className="flex items-center gap-1"><input type="checkbox" checked={kinds.includes(key)} onChange={e=>{setKinds(v=>e.target.checked?[...v,key]:v.filter(k=>k!==key));setSelected(null);}}/>{name}</label>)}
+            {([['point','النقاط'],['polygon','المضلعات']] as const).map(([key,name])=><label key={key} className="flex items-center gap-1"><input type="checkbox" checked={geometryTypes.includes(key)} onChange={e=>{setGeometryTypes(v=>e.target.checked?[...v,key]:v.filter(k=>k!==key));setSelected(null);}}/>{name}</label>)}
+            <NativeSelect aria-label="حالة نشر الشكل" className="bg-slate-900 text-white" value={publication} onChange={e=>{setPublication(e.target.value);setSelected(null);}}><option value="">كل حالات النشر</option>{canManage&&<option value="draft">مسودة</option>}<option value="published">منشور</option></NativeSelect>
+          </fieldset>
+          <NativeSelect aria-label="نمط تلوين المباني" className="bg-slate-900 text-white" value={tone} onChange={e=>setTone(e.target.value as 'deed'|'status')}><option value="status">ألوان الحالة التشغيلية</option><option value="deed">ألوان الارتباط بالصك</option></NativeSelect>
           <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
         </div>
         <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
-          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&drawing?addVertex:canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null} draftVertices={drawing?vertices:[]} activeVertex={activeVertex} onVertex={drawing&&!geometrySaving?setActiveVertex:undefined}/>
+          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} featureColor={shapeTone} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&drawing?addVertex:canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null} draftVertices={drawing?vertices:[]} activeVertex={activeVertex} onVertex={drawing&&!geometrySaving?setActiveVertex:undefined}/>
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-            <FitMap bounds={bounds} expanded={expanded}/><FocusBuilding point={showPoints&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>setSelected({kind:'empty'})}/>
-            {showPoints&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selectedBuilding?.id===b.id?10:7} pathOptions={{color:selectedBuilding?.id===b.id?'#f8fafc':'#065f46',fillColor:b.deedId?'#10b981':'#f59e0b',fillOpacity:.9,weight:2,bubblingMouseEvents:false}} eventHandlers={{click:()=>setSelected({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
-            {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status} data={f.geometry as GeoJsonObject} style={{color:featureColor(f.kind),fillOpacity:.25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:8,color:featureColor(f.kind),bubblingMouseEvents:false})} eventHandlers={{click:()=>setSelected({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
+            <FitMap bounds={bounds} expanded={expanded}/><FocusBuilding point={pointLayer&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>setSelected({kind:'empty'})}/>
+            {pointLayer&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selectedBuilding?.id===b.id?10:7} pathOptions={{color:selectedBuilding?.id===b.id?'#f8fafc':'#065f46',fillColor:buildingTone(b,tone),fillOpacity:.9,weight:2,bubblingMouseEvents:false}} eventHandlers={{click:()=>setSelected({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
+            {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status+':'+(f.updatedAt||'')+':'+tone} data={f.geometry as GeoJsonObject} style={{color:shapeTone(f),fillOpacity:.25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:8,color:shapeTone(f),bubblingMouseEvents:false})} eventHandlers={{click:()=>setSelected({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
           </MapContainer>:<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-slate-400"/><strong>لا توجد مواقع قابلة للعرض وفق الاختيار الحالي</strong><p className="text-sm text-slate-400">غيّر الفلاتر أو فعّل الطبقات. لا يتم إنشاء إحداثيات بديلة.</p></div>}
         </div>
-        <div className="flex flex-wrap gap-4 bg-slate-800 p-3 text-xs"><span className="text-emerald-300">● مرتبط بصك</span><span className="text-amber-300">● غير مرتبط بصك</span><span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
+        <div className="flex flex-wrap gap-4 bg-slate-800 p-3 text-xs">{(tone==='status'?Object.values(twinStatuses):[{label:'مرتبط بصك',color:'#10b981'},{label:'غير مرتبط بصك',color:'#f59e0b'}]).map(v=><span key={v.label} className="flex items-center gap-1"><span style={{color:v.color}}>●</span>{v.label}</span>)}<span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
       </div>
       <aside className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3">
         {canLink&&drawing&&activeMap&&!editTarget&&<DigitalTwinPointLinkPanel key={activeMap.id+'-polygon'} mapId={activeMap.id} point={null} vertices={vertices} onCancel={stopDrawing} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});stopDrawing();}}/>}
@@ -211,7 +243,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         :selectedFeature&&selectedFeature.kind!=='unregistered'?<div className="rounded bg-slate-900 p-3 text-sm"><strong>{selectedFeature.label||'موقع مرتبط بطبقة GIS'}</strong><p className="mt-2 text-slate-300">بيانات السجل التفصيلية غير متاحة في هذه الواجهة.</p></div>
         :selected?<div className="rounded bg-slate-900 p-4 text-sm"><strong>غير متوفر في الطبقة المعروضة</strong><p className="mt-2 text-slate-400">لا توجد بطاقة مرتبطة عند هذا الموضع وفق الخرائط والفلاتر الحالية. لا يعني ذلك أن الأرض غير مملوكة أو أن المبنى غير موجود.</p></div>
         :<p className="rounded bg-slate-900 p-3 text-sm text-slate-300">اختر نقطة من الخريطة أو مبنى من القائمة.</p>}
-        <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}</div></button>)}</div></div>
+        <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}{coverageReady?(linkedBuildingIds.has(b.id)?' · مرتبط بالمخطط':' · بانتظار الربط'):''}</div></button>)}</div></div>
       </aside>
     </div>
     <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخطط الأصلي C1؛ أدوات رسم الحدود الصورية متاحة للمسؤول؛ الاعتماد المساحي والمجسمات في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
