@@ -62,6 +62,7 @@ import { NativeSelect } from '../components/ui/native-select';
 import { Textarea } from '../components/ui/textarea';
 import { BuildingExcelImportManager, getPendingBuildingImport, isPendingImportedBuilding } from '../components/BuildingExcelImportManager';
 import { CentralBuildingsReports } from '../components/CentralBuildingsReports';
+import { DigitalTwinWorkspace } from '../components/DigitalTwinWorkspace';
 import { CentralBuildingPhotos } from '../components/CentralBuildingPhotos';
 import { CentralBuildingDocuments } from '../components/CentralBuildingDocuments';
 import { CentralBuildingCover } from '../components/CentralBuildingCover';
@@ -251,6 +252,7 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const [digitalTwinOpen, setDigitalTwinOpen] = useState(false);
   const [locating, setLocating] = useState(false);
   const [editingBuilding, setEditingBuilding] =
     useState<MosqueBuilding | null>(null);
@@ -980,6 +982,7 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Button type="button" aria-expanded={digitalTwinOpen} aria-controls="iau-digital-twin-workspace" onClick={() => setDigitalTwinOpen(v=>!v)} className="gap-2 border border-cyan-500 bg-[#123b57] font-bold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#195476]"><MapPinned className="h-4 w-4"/>{digitalTwinOpen?'إخفاء الخريطة الذكية':'الخريطة الذكية — IAU Digital Twin'}</Button>
             {canPrint && <CentralBuildingsReports buildings={buildings} deeds={buildingDeeds} usage={usage} usageLoading={usageLoading} />}
             <Button variant="outline" onClick={() => void loadData()} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -1000,6 +1003,8 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {digitalTwinOpen && <div id="iau-digital-twin-workspace"><DigitalTwinWorkspace buildings={approvedBuildings} onOpenBuilding={setViewTarget}/></div>}
 
       <BuildingExcelImportManager
         buildings={buildings}
