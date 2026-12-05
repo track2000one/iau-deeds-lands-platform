@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
 import { Button } from './ui/button';
+import { DigitalTwinOrbit } from './DigitalTwinOrbit';
 import { DigitalTwinRelief } from './DigitalTwinRelief';
 import { planProjection, simplePlanRings, displayHeight } from '../utils/digitalTwinProjection';
 
@@ -23,12 +24,13 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
   const [url,setUrl]=useState('');
   const [error,setError]=useState('');
   const [zoom,setZoom]=useState(1);
-  const [view,setView]=useState<'2d'|'relief'>('2d');
+  const [view,setView]=useState<'2d'|'relief'|'3d'>('2d');
   const [tilt,setTilt]=useState(35);
   const [shadows,setShadows]=useState(true);
   const [labels,setLabels]=useState(true);
   const editing=Boolean(onPoint);
   const relief=view==='relief'&&!editing;
+  const orbit=view==='3d'&&!editing;
   const projection=planProjection(tilt);
   const raisedCount=relief?features.filter(f=>{const meta=buildingVisual?.(f);return f.kind==='building'&&displayHeight(meta?.floors,meta?.notExisting).depth>0&&simplePlanRings(f.geometry.type,f.geometry.coordinates,{width,height}).length>0;}).length:0;
   useEffect(()=>{if(editing)setView('2d');},[editing]);
@@ -45,15 +47,16 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
       <strong className="text-cyan-200">المخطط الأصلي · {map.campus}</strong>
       <span className="text-slate-300">{map.imageWidth} × {map.imageHeight} · {map.status==='draft'?'مسودة إدارية':'منشور'}</span>
       <div className="flex gap-1" role="group" aria-label="نمط عرض المخطط">
-        <Button size="sm" aria-pressed={!relief} className={!relief?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('2d')}>2D</Button>
-        <Button size="sm" aria-pressed={relief} disabled={editing} className={relief?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('relief')}>2.5D</Button>
+        <Button size="sm" aria-pressed={!relief&&!orbit} className={!relief&&!orbit?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('2d')}>2D</Button>
+        <Button size="sm" aria-pressed={relief} disabled={editing} className={relief?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('relief')} >2.5D</Button>
+        <Button size="sm" aria-pressed={orbit} disabled={editing} className={orbit?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('3d')}>3D</Button>
       </div>
-      <div className="mr-auto flex items-center gap-1">
+      {!orbit&&<div className="mr-auto flex items-center gap-1">
         <Button size="sm" variant="outline" className="bg-slate-800 text-white" onClick={()=>setZoom(v=>Math.max(1,v-.25))} disabled={zoom===1} aria-label="تصغير المخطط"><Minus className="h-4 w-4"/></Button>
         <span className="min-w-12 text-center">{Math.round(zoom*100)}%</span>
         <Button size="sm" variant="outline" className="bg-slate-800 text-white" onClick={()=>setZoom(v=>Math.min(4,v+.25))} disabled={zoom===4} aria-label="تكبير المخطط"><Plus className="h-4 w-4"/></Button>
         <Button size="sm" variant="outline" className="bg-slate-800 text-white" onClick={()=>setZoom(1)} aria-label="إعادة ضبط العرض"><RotateCcw className="h-4 w-4"/></Button>
-      </div>
+      </div>}
     </div>
     {editing&&<p className="bg-slate-900 px-3 py-1 text-xs text-slate-300">تم تثبيت العرض ثنائي الأبعاد أثناء الرسم لضمان دقة موضع النقر.</p>}
     {relief&&<div className="flex flex-wrap items-center gap-3 border-b border-slate-700 bg-slate-900 p-2 text-xs">
@@ -64,7 +67,7 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
     </div>}
     {relief&&<p className="bg-amber-950/60 px-3 py-2 text-xs text-amber-100">بروز توضيحي غير مساحي؛ يتناسب نسبيًا مع عدد الأدوار المسجل عند توفره، وإلا فهو رمزي (*). النقاط والأراضي والأشكال غير المدعومة والمباني غير القائمة تبقى مسطحة. {raisedCount===0?'لا توجد مضلعات مبانٍ قابلة للإبراز ضمن الطبقات الحالية.':''}</p>}
     {!size?<p role="alert" className="p-4 text-amber-200">أبعاد المخطط غير متوفرة أو غير صالحة.</p>:error?<p role="alert" className="p-4 text-amber-200">{error}</p>:!url?<p className="p-4 text-slate-300">جارٍ تحميل المخطط الأصلي...</p>:
-      <div className="min-h-0 flex-1 overflow-auto" dir="ltr">
+      orbit?<DigitalTwinOrbit url={url} size={{width,height}} features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} onSelect={onSelect} onEmpty={onEmpty} onFallback={()=>setView("2d")}/>:<div className="min-h-0 flex-1 overflow-auto" dir="ltr">
         <svg viewBox={relief?`0 -160 ${width} ${height+320}`:`0 0 ${width} ${height}`} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label={map.name} onClick={event=>{
           if(!onPoint){onEmpty();return;}
           const svg=event.currentTarget,matrix=svg.getScreenCTM();
