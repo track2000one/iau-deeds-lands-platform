@@ -28,6 +28,11 @@ const FitMap = ({ bounds, expanded }: { bounds: LatLngBoundsExpression; expanded
   useEffect(()=>{const frame=requestAnimationFrame(()=>map.invalidateSize());return()=>cancelAnimationFrame(frame);},[map,expanded]);
   return null;
 };
+const FocusBuilding = ({ point }: { point: LatLngTuple | null }) => {
+  const map=useMap();
+  useEffect(()=>{if(point)map.setView(point,Math.max(map.getZoom(),16),{animate:true});},[map,point?.[0],point?.[1]]);
+  return null;
+};
 const EmptyClick = ({ onEmpty }: { onEmpty: () => void }) => { useMapEvents({click:onEmpty}); return null; };
 
 export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding }) => {
@@ -68,7 +73,8 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const campuses=useMemo(()=>Array.from(new Set(buildings.map(b=>b.campusLocation?.trim()).filter((v):v is string=>Boolean(v)))).sort((a,b)=>a.localeCompare(b,'ar')),[buildings]);
   const byId=useMemo(()=>new Map(buildings.map(b=>[b.id,b])),[buildings]);
   const q=normalized(search);
-  const visibleBuildings=useMemo(()=>buildings.filter(b=>(!campus||b.campusLocation?.trim()===campus)&&match(b,q)),[buildings,campus,q]);
+  const linkedBuildingIds=useMemo(()=>new Set(features.flatMap(f=>f.buildingId?[f.buildingId]:[])),[features]);
+  const visibleBuildings=useMemo(()=>buildings.filter(b=>(mapId==='registry'||linkedBuildingIds.has(b.id))&&(!campus||b.campusLocation?.trim()===campus)&&match(b,q)),[buildings,mapId,linkedBuildingIds,campus,q]);
   const located=useMemo(()=>visibleBuildings.flatMap(b=>{const p=position(b);return p?[{b,p}]:[];}),[visibleBuildings]);
   const shapeRows=useMemo(()=>{
     if(activeMap?.coordinateSpace!=='wgs84'||!showShapes)return [];
@@ -111,7 +117,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       {[['المباني المطابقة',visibleBuildings.length],['إحداثيات مسجلة',located.length],['بلا إحداثيات صالحة',visibleBuildings.length-located.length],['خرائط GIS المتاحة',loading?'…':error?'—':maps.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-700 bg-slate-800/70 p-3"><div className="text-xs text-slate-300">{k}</div><strong className="mt-1 block text-2xl text-cyan-200">{v}</strong></div>)}
     </div>
     <div className="grid gap-3 px-4 pb-4 md:grid-cols-3">
-      <label className="space-y-1 text-xs font-bold">مصدر الخريطة<NativeSelect className="bg-slate-800 text-white" value={mapId} onChange={e=>changeFilter(setMapId,e.target.value)}><option value="registry">الخريطة الجغرافية — إحداثيات السجل</option>{maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.status==='draft'?' (مسودة)':''}</option>)}</NativeSelect></label>
+      <label className="space-y-1 text-xs font-bold">مصدر الخريطة<NativeSelect className="bg-slate-800 text-white" value={mapId} onChange={e=>{setFeatures([]);setCampus('');changeFilter(setMapId,e.target.value);}}><option value="registry">الخريطة الجغرافية — إحداثيات السجل</option>{maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.status==='draft'?' (مسودة)':''}</option>)}</NativeSelect></label>
       <label className="space-y-1 text-xs font-bold">الحرم / الموقع الجامعي<NativeSelect className="bg-slate-800 text-white" value={campus} onChange={e=>changeFilter(setCampus,e.target.value)}><option value="">جميع المواقع</option>{campuses.map(v=><option key={v} value={v}>{v}</option>)}</NativeSelect></label>
       <label className="space-y-1 text-xs font-bold">بحث مكاني<div className="relative"><Search className="absolute right-3 top-3 h-4 w-4 text-slate-400"/><Input className="bg-slate-800 pr-9 text-white" value={search} onChange={e=>changeFilter(setSearch,e.target.value)} placeholder="اسم المبنى، الرقم، الصك، المدينة، الحي"/></div></label>
     </div>
@@ -125,10 +131,10 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
         </div>
         <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
-          {imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>المخطط الصوري غير جاهز للعرض</strong><p className="text-sm text-slate-400">تُضاف خلفية المخطط وأدوات الربط في المرحلة الثالثة. لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
+          {imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>المخطط الصوري غير جاهز للعرض</strong><p className="text-sm text-slate-400">تُضاف خلفية المخطط في المرحلة الثالثة، وأدوات الربط في المراحل التالية. لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-            <FitMap bounds={bounds} expanded={expanded}/><EmptyClick onEmpty={()=>setSelected({kind:'empty'})}/>
+            <FitMap bounds={bounds} expanded={expanded}/><FocusBuilding point={showPoints&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>setSelected({kind:'empty'})}/>
             {showPoints&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selectedBuilding?.id===b.id?10:7} pathOptions={{color:selectedBuilding?.id===b.id?'#f8fafc':'#065f46',fillColor:b.deedId?'#10b981':'#f59e0b',fillOpacity:.9,weight:2,bubblingMouseEvents:false}} eventHandlers={{click:()=>setSelected({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
             {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status} data={f.geometry as GeoJsonObject} style={{color:featureColor(f.kind),fillOpacity:.25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:8,color:featureColor(f.kind),bubblingMouseEvents:false})} eventHandlers={{click:()=>setSelected({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
           </MapContainer>:<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-slate-400"/><strong>لا توجد مواقع قابلة للعرض وفق الاختيار الحالي</strong><p className="text-sm text-slate-400">غيّر الفلاتر أو فعّل الطبقات. لا يتم إنشاء إحداثيات بديلة.</p></div>}
