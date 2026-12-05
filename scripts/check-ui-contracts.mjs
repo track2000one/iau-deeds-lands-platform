@@ -168,3 +168,19 @@ assert.ok(twinPanel.includes('mosqueApi.buildingDocumentBlob(building.id,id)'));
 assert.ok(twinPanel.includes('selectExplicitTwinLinks(linked.assets,building.id,getAssetCentralBuildingId)'));
 assert.ok(twinPanel.includes("can('deeds')"));
 console.log('✓ Digital Twin explicit link identity, unavailable/partial states, and authenticated media contracts');
+
+
+const intelligenceSource=await read('src/app/utils/digitalTwinIntelligence.ts');
+const intelligenceCompiled=await transform(intelligenceSource,{loader:'ts',format:'esm'});
+const intelligence=await import('data:text/javascript;base64,'+Buffer.from(intelligenceCompiled.code).toString('base64'));
+const buildingFixture={id:'b1',buildingNumber:'A19',name:'كلية الأسنان',city:'الدمام',district:'الصفا',campusLocation:'الحرم الغربي',deedId:'d1',deed:{deedNumber:'123'},operationalStatus:'maintenance'};
+assert.equal(intelligence.normalizeTwinText('أَ١٩'),'ا19');
+assert.equal(intelligence.matchesTwinBuilding(buildingFixture,'a١٩ الاسنان','',intelligence.emptyTwinFilters,null),true);
+assert.equal(intelligence.matchesTwinBuilding(buildingFixture,'','',{...intelligence.emptyTwinFilters,city:'الخبر'},null),false);
+assert.equal(intelligence.matchesTwinBuilding(buildingFixture,'','',{...intelligence.emptyTwinFilters,deed:'id:d2'},null),false);
+assert.equal(intelligence.matchesTwinBuilding(buildingFixture,'','',{...intelligence.emptyTwinFilters,coverage:'unlinked'},new Set(['b1'])),false);
+assert.equal(intelligence.isWestCampus('الحرم الجامعي الغربي'),true);
+assert.equal(intelligence.isWestCampus('الراكة الشمالية'),false);
+assert.deepEqual(intelligence.twinCoverage([buildingFixture,{id:'b2'}],[{buildingId:'b1',geometry:{type:'Point'}},{buildingId:'b1',geometry:{type:'Polygon'}},{buildingId:'other',geometry:{type:'Polygon'}}]),{total:2,linked:1,polygons:1,unlinked:1});
+assert.equal(intelligence.buildingTone(buildingFixture,'status'),'#f59e0b');
+console.log('✓ GIS Arabic search, scoped identity, operational colors and non-duplicated coverage');
