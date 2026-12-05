@@ -63,7 +63,7 @@ import { Textarea } from '../components/ui/textarea';
 import { BuildingExcelImportManager, getPendingBuildingImport, isPendingImportedBuilding } from '../components/BuildingExcelImportManager';
 import { CentralBuildingsReports } from '../components/CentralBuildingsReports';
 import { DigitalTwinWorkspace } from '../components/DigitalTwinWorkspace';
-import type { LinkedDataState } from '../components/DigitalTwinPropertyInfo';
+import { twinDataState, type LinkedDataState } from '../utils/digitalTwinLinks';
 import { CentralBuildingPhotos } from '../components/CentralBuildingPhotos';
 import { CentralBuildingDocuments } from '../components/CentralBuildingDocuments';
 import { CentralBuildingCover } from '../components/CentralBuildingCover';
@@ -343,8 +343,8 @@ export const CentralBuildingsRegistryPage: React.FC = () => {
           : Promise.resolve({ items: [] as AccountingTransformationRecord[] }),
       ]);
 
-      setAssetLinkState(!canViewAssets?'restricted':assetResult.status==='fulfilled'?'ready':'error');
-      setAccountingLinkState(!canViewAccounting?'restricted':accountingResult.status==='rejected'?'error':accountingResult.value.truncated||accountingResult.value.total>(accountingResult.value.items?.length??0)?'partial':'ready');
+      setAssetLinkState(twinDataState(canViewAssets,assetResult));
+      setAccountingLinkState(twinDataState(canViewAccounting,accountingResult,accountingResult.status==='fulfilled'&&Boolean(accountingResult.value.truncated||accountingResult.value.total>(accountingResult.value.items?.length??0))));
       setAssets(assetResult.status === 'fulfilled' ? assetResult.value || [] : []);
       setAccountingRecords(
         accountingResult.status === 'fulfilled'
