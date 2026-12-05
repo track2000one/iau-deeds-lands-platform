@@ -180,9 +180,9 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const imageFeatures=imageSpace&&showShapes?filteredFeatures:[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 10</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 11</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
-      <p className="mt-1 text-xs text-slate-300">عرض مكاني للبيانات المسجلة — 2D جغرافي، و2.5D توضيحي للمخططات الصورية.</p></div>
+      <p className="mt-1 text-xs text-slate-300">عرض مكاني للبيانات المسجلة — 2D جغرافي، و2.5D / 3D توضيحي للمخططات الصورية.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading||drawing||linkMode||geometrySaving} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
     </header>
     {focusBuildingId&&!buildings.some(b=>b.id===focusBuildingId)&&<p className="p-3 text-xs text-amber-200">المبنى المطلوب غير موجود ضمن السجلات المحملة أو المصرح بعرضها.</p>}
@@ -269,6 +269,6 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}{coverageReady?(linkedBuildingIds.has(b.id)?' · مرتبط بالمخطط':' · بانتظار الربط'):''}</div></button>)}</div></div>
       </aside>
     </div>
-    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخططات الأصلية للنطاقات الجامعية؛ أدوات رسم الحدود الصورية متاحة للمسؤول؛ العرض 2.5D توضيحي للمخطط الصوري فقط؛ الاعتماد المساحي والنموذج الهندسي الحقيقي في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
+    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخططات الأصلية للنطاقات الجامعية؛ أدوات رسم الحدود الصورية متاحة للمسؤول؛ العرض 2.5D و3D توضيحي للمخطط الصوري فقط؛ الاعتماد المساحي والنموذج الهندسي الحقيقي في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
   </section>;
 };
