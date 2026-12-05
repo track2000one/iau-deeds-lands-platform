@@ -3,6 +3,8 @@
  * or the Vite production entrypoint. It never reads the university database.
  */
 import React from 'react';
+import { DigitalTwinOrbit } from '../../src/app/components/DigitalTwinOrbit';
+import type { DigitalTwinFeature } from '../../src/app/api/digitalTwin';
 import { createRoot } from 'react-dom/client';
 import '../../src/styles/index.css';
 import { AttachmentPreviewGrid } from '../../src/app/components/AttachmentPreview';
@@ -136,7 +138,17 @@ function SyntheticDeedPdfExport() {
   );
 }
 
+const orbitFixtures:DigitalTwinFeature[]=[{id:'synthetic-building',kind:'building',status:'draft',label:'مبنى اختبار',geometry:{type:'Polygon',coordinates:[[[.35,.35],[.65,.35],[.65,.65],[.35,.65],[.35,.35]]]}}];
+const orbitColor=()=> '#10b981';
+const orbitMeta=()=>({floors:4,notExisting:false});
+function OrbitFixture(){
+ const [selected,setSelected]=React.useState('');
+ const [fallback,setFallback]=React.useState(false);
+ const [url]=React.useState(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const ctx=c.getContext('2d')!;ctx.fillStyle='#64748b';ctx.fillRect(0,0,64,64);return c.toDataURL('image/png');});
+ return <div style={{height:500,width:800,maxWidth:'100%'}}>{fallback?<p data-testid="orbit-fallback">2D</p>:<DigitalTwinOrbit url={url} size={{width:1600,height:1600}} features={orbitFixtures} selectedId={selected} featureColor={orbitColor} buildingVisual={orbitMeta} onSelect={setSelected} onEmpty={()=>setSelected('')} onFallback={()=>setFallback(true)}/>}<p data-testid="orbit-selected">{selected}</p></div>;
+}
 function Harness() {
+  if(new URLSearchParams(window.location.search).has('orbit'))return <OrbitFixture/>;
   return (
     <div className="neo-platform-shell min-h-screen p-4">
       <main className="mx-auto max-w-5xl space-y-10">
