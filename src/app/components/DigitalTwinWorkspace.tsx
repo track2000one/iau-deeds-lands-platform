@@ -133,6 +133,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     });
   },[activeMap?.coordinateSpace,showShapes,filteredFeatures]);
   const pointLayer=showPoints&&kinds.includes('building')&&geometryTypes.includes('point')&&!publication;
+  const buildingVisual=(f:DigitalTwinFeature)=>{const b=f.buildingId?byId.get(f.buildingId):undefined;return {floors:b?.floorsCount,notExisting:b?.operationalStatus==='not_existing'};};
   const shapeTone=(f:DigitalTwinFeature)=>f.kind==='building'?buildingTone(f.buildingId?byId.get(f.buildingId):undefined,tone):featureColor(f.kind);
   const optionValues=(key:'city'|'district'|'ownershipType'|'primaryUse'|'operationalStatus')=>Array.from(new Set(scopedBuildings.filter(b=>(!campus||twinField(b.campusLocation)===campus)&&(key!=='district'||!filters.city||twinField(b.city)===filters.city)).map(b=>twinField(b[key])))).sort((a,b)=>a.localeCompare(b,'ar'));
   const deedOptions=Array.from(new Map(scopedBuildings.filter(b=>b.deedId).map(b=>[b.deedId!,b.deed?.deedNumber||'رقم غير متاح'])).entries());
@@ -168,9 +169,9 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const imageFeatures=imageSpace&&showShapes?filteredFeatures:[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 07</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 08</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
-      <p className="mt-1 text-xs text-slate-300">عرض مكاني ثنائي الأبعاد للبيانات المسجلة — لا يمثل رفعًا مساحيًا معتمدًا.</p></div>
+      <p className="mt-1 text-xs text-slate-300">عرض مكاني للبيانات المسجلة — 2D جغرافي، و2.5D توضيحي للمخططات الصورية.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading||drawing||linkMode||geometrySaving} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
     </header>
     <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -222,7 +223,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           <Button size="sm" variant="outline" className="mr-auto border-slate-500 bg-slate-800 text-white hover:bg-slate-700" onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'تصغير العرض':'توسيع العرض'}</Button>
         </div>
         <div className="relative isolate" style={{height:expanded?'75vh':460}} dir="ltr">
-          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} featureColor={shapeTone} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&drawing?addVertex:canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null} draftVertices={drawing?vertices:[]} activeVertex={activeVertex} onVertex={drawing&&!geometrySaving?setActiveVertex:undefined}/>
+          {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} featureColor={shapeTone} buildingVisual={buildingVisual} onSelect={id=>setSelected({kind:'feature',id})} onEmpty={()=>setSelected({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&drawing?addVertex:canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null} draftVertices={drawing?vertices:[]} activeVertex={activeVertex} onVertex={drawing&&!geometrySaving?setActiveVertex:undefined}/>
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
@@ -246,6 +247,6 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-xs font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-64 space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>setSelected({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-xs hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}{coverageReady?(linkedBuildingIds.has(b.id)?' · مرتبط بالمخطط':' · بانتظار الربط'):''}</div></button>)}</div></div>
       </aside>
     </div>
-    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخطط الأصلي C1؛ أدوات رسم الحدود الصورية متاحة للمسؤول؛ الاعتماد المساحي والمجسمات في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
+    <footer className="border-t border-slate-700 p-3 text-xs text-slate-400">ربط النقاط الصورية إداريًا متاح للمخطط الأصلي C1؛ أدوات رسم الحدود الصورية متاحة للمسؤول؛ العرض 2.5D توضيحي للمخطط الصوري فقط؛ الاعتماد المساحي والنموذج الهندسي الحقيقي في مراحل لاحقة. النقاط الحالية من إحداثيات السجل وليست حدودًا للمباني.</footer>
   </section>;
 };

@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
 import { Button } from './ui/button';
+import { DigitalTwinRelief } from './DigitalTwinRelief';
+import { planProjection, simplePlanRings, displayHeight } from '../utils/digitalTwinProjection';
 
-type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];featureColor?:(feature:DigitalTwinFeature)=>string;onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null;draftVertices?:[number,number][];activeVertex?:number|null;onVertex?:(index:number)=>void};
+type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];featureColor?:(feature:DigitalTwinFeature)=>string;buildingVisual?:(feature:DigitalTwinFeature)=>{floors?:number|null;notExisting:boolean};onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null;draftVertices?:[number,number][];activeVertex?:number|null;onVertex?:(index:number)=>void};
 const pathForRing=(ring:unknown):string=>{
   if(!Array.isArray(ring)||ring.length<4)return '';
   const valid=ring.every(p=>Array.isArray(p)&&p.length===2&&p.every((v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1));
@@ -13,12 +15,21 @@ const pathForRing=(ring:unknown):string=>{
 const polygon=(rings:unknown)=>Array.isArray(rings)?rings.map(pathForRing).filter(Boolean).join(' '):'';
 const pathFor=(f:DigitalTwinFeature)=>f.geometry.type==='Polygon'?polygon(f.geometry.coordinates):f.geometry.type==='MultiPolygon'&&Array.isArray(f.geometry.coordinates)?f.geometry.coordinates.map(polygon).join(' '):'';
 const color=(f:DigitalTwinFeature)=>f.kind==='building'?'#10b981':f.kind==='vacant_land'?'#0ea5e9':'#94a3b8';
-export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=color,onSelect,onEmpty,selectedId,expanded,onPoint,pendingPoint,draftVertices=[],activeVertex,onVertex})=>{
+export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=color,buildingVisual,onSelect,onEmpty,selectedId,expanded,onPoint,pendingPoint,draftVertices=[],activeVertex,onVertex})=>{
   const [url,setUrl]=useState('');
   const [error,setError]=useState('');
   const [zoom,setZoom]=useState(1);
+  const [view,setView]=useState<'2d'|'relief'>('2d');
+  const [tilt,setTilt]=useState(35);
+  const [shadows,setShadows]=useState(true);
+  const [labels,setLabels]=useState(true);
+  const editing=Boolean(onPoint);
+  const relief=view==='relief'&&!editing;
+  const projection=planProjection(tilt);
+  const raisedCount=relief?features.filter(f=>{const meta=buildingVisual?.(f);return f.kind==='building'&&displayHeight(meta?.floors,meta?.notExisting).depth>0&&simplePlanRings(f.geometry.type,f.geometry.coordinates).length>0;}).length:0;
+  useEffect(()=>{if(editing)setView('2d');},[editing]);
   useEffect(()=>{
-    const controller=new AbortController();let objectUrl='';setUrl('');setError('');setZoom(1);
+    const controller=new AbortController();let objectUrl='';setUrl('');setError('');setZoom(1);setView('2d');
     digitalTwinApi.source(map.id,controller.signal).then(blob=>{
       if(controller.signal.aborted)return;
       objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);
@@ -29,6 +40,10 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-700 p-2 text-xs">
       <strong className="text-cyan-200">المخطط الأصلي · C1</strong>
       <span className="text-slate-300">1600 × 914 · {map.status==='draft'?'مسودة إدارية':'منشور'}</span>
+      <div className="flex gap-1" role="group" aria-label="نمط عرض المخطط">
+        <Button size="sm" aria-pressed={!relief} className={!relief?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('2d')}>2D</Button>
+        <Button size="sm" aria-pressed={relief} disabled={editing} className={relief?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('relief')}>2.5D</Button>
+      </div>
       <div className="mr-auto flex items-center gap-1">
         <Button size="sm" variant="outline" className="bg-slate-800 text-white" onClick={()=>setZoom(v=>Math.max(1,v-.25))} disabled={zoom===1} aria-label="تصغير المخطط"><Minus className="h-4 w-4"/></Button>
         <span className="min-w-12 text-center">{Math.round(zoom*100)}%</span>
@@ -36,9 +51,17 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
         <Button size="sm" variant="outline" className="bg-slate-800 text-white" onClick={()=>setZoom(1)} aria-label="إعادة ضبط العرض"><RotateCcw className="h-4 w-4"/></Button>
       </div>
     </div>
+    {editing&&<p className="bg-slate-900 px-3 py-1 text-xs text-slate-300">تم تثبيت العرض ثنائي الأبعاد أثناء الرسم لضمان دقة موضع النقر.</p>}
+    {relief&&<div className="flex flex-wrap items-center gap-3 border-b border-slate-700 bg-slate-900 p-2 text-xs">
+      <label className="flex items-center gap-2">ميل العرض <input type="range" min={15} max={55} step={5} value={tilt} onChange={e=>setTilt(Number(e.target.value))} className="w-24 accent-cyan-400"/><span>{tilt}°</span></label>
+      <label className="flex items-center gap-1"><input type="checkbox" checked={shadows} onChange={e=>setShadows(e.target.checked)}/> الظلال</label>
+      <label className="flex items-center gap-1"><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/> أرقام المباني</label>
+      <span className="text-cyan-200">مباني بارزة: {raisedCount}</span>
+    </div>}
+    {relief&&<p className="bg-amber-950/60 px-3 py-2 text-xs text-amber-100">بروز توضيحي غير مساحي؛ يتناسب نسبيًا مع عدد الأدوار المسجل عند توفره، وإلا فهو رمزي (*). النقاط والأراضي والأشكال غير المدعومة والمباني غير القائمة تبقى مسطحة. {raisedCount===0?'لا توجد مضلعات مبانٍ قابلة للإبراز ضمن الطبقات الحالية.':''}</p>}
     {error?<p role="alert" className="p-4 text-amber-200">{error}</p>:!url?<p className="p-4 text-slate-300">جارٍ تحميل المخطط الأصلي...</p>:
       <div className="min-h-0 flex-1 overflow-auto" dir="ltr">
-        <svg viewBox="0 0 1600 914" style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label="مخطط الراكة الحرم الغربي C1" onClick={event=>{
+        <svg viewBox={relief?'0 -80 1600 1074':'0 0 1600 914'} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label="مخطط الراكة الحرم الغربي C1" onClick={event=>{
           if(!onPoint){onEmpty();return;}
           const svg=event.currentTarget,matrix=svg.getScreenCTM();
           if(!matrix)return;
@@ -47,19 +70,22 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
           const x=local.x/1600,y=local.y/914;
           if(x>=0&&x<=1&&y>=0&&y<=1)onPoint([x,y]);
         }}>
+          <g transform={relief?`translate(0 457) scale(1 ${projection.scaleY}) translate(0 -457)`:undefined}>
           <image href={url} width={1600} height={914} preserveAspectRatio="xMidYMid meet"/>
           {features.map(f=>{
             const path=pathFor(f);const coord=f.geometry.coordinates;
-            const props={fill:featureColor(f),fillOpacity:.32,stroke:selectedId===f.id?'#fff':featureColor(f),strokeWidth:selectedId===f.id?5:3,role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/1600,local.y/914]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
+            const props={fill:featureColor(f),fillOpacity:.32,stroke:selectedId===f.id?'#fff':featureColor(f),strokeWidth:selectedId===f.id?5:3,className:'outline-none hover:brightness-125 focus-visible:brightness-150',role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/1600,local.y/914]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
             if(path)return <path key={f.id} d={path} fillRule="evenodd" {...props}><title>{f.label||'موقع على المخطط'}</title></path>;
             if(f.geometry.type==='Point'&&Array.isArray(coord)&&coord.length===2&&coord.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))return <circle key={f.id} cx={coord[0]*1600} cy={coord[1]*914} r={9} {...props}><title>{f.label||'موقع على المخطط'}</title></circle>;
             return null;
           })}
+          {relief&&<DigitalTwinRelief features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} tilt={tilt} shadows={shadows} labels={labels} onSelect={onSelect}/>}
           {draftVertices.length>0&&<g>
             <polyline points={[...draftVertices,...(draftVertices.length>=3?[draftVertices[0]]:[])].map(p=>p[0]*1600+','+p[1]*914).join(' ')} fill={draftVertices.length>=3?'#06b6d4':'none'} fillOpacity=".22" stroke="#06b6d4" strokeWidth="3" strokeDasharray="7 4" pointerEvents="none"/>
             {draftVertices.map((p,i)=><g key={i} role="button" tabIndex={0} aria-label={'تحديد الرأس '+(i+1)} onClick={e=>{e.stopPropagation();onVertex?.(i);}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onVertex?.(i);}}} style={{cursor:'pointer'}}><circle cx={p[0]*1600} cy={p[1]*914} r="10" fill={activeVertex===i?'#f59e0b':'#06b6d4'} stroke="white" strokeWidth="2"/><text x={p[0]*1600} y={p[1]*914-15} fontSize="18" fill="#fff" stroke="#0f172a" strokeWidth="3" paintOrder="stroke" textAnchor="middle" pointerEvents="none">{i+1}</text></g>)}
           </g>}
           {pendingPoint&&<g pointerEvents="none"><circle cx={pendingPoint[0]*1600} cy={pendingPoint[1]*914} r="15" fill="none" stroke="#ef4444" strokeWidth="3"/><path d={`M${pendingPoint[0]*1600-22} ${pendingPoint[1]*914}h44 M${pendingPoint[0]*1600} ${pendingPoint[1]*914-22}v44`} stroke="#ef4444" strokeWidth="2"/></g>}
+          </g>
         </svg>
       </div>}
     <p className="border-t border-slate-700 p-2 text-xs text-slate-300">المصدر الأصلي محفوظ دون قص أو تعديل. حدود النقر ليست حدودًا مساحية؛ {features.length} شكل ظاهر وفق الفلاتر الحالية.</p>
