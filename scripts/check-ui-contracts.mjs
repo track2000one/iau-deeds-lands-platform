@@ -209,3 +209,19 @@ const planCanvas=await read('src/app/components/DigitalTwinPlanCanvas.tsx');
 assert.ok(planCanvas.includes("const relief=view==='relief'&&!editing"));
 assert.ok(planCanvas.includes("if(editing)setView('2d')"));
 console.log('✓ 2.5D projection, symbolic heights, footprint preservation and 2D editing guard');
+
+
+const integrationPanel=await read('src/app/components/DigitalTwinIntegrationPanel.tsx');
+assert.ok(integrationPanel.includes("v.propertyId===id&&v.kind===kind"));
+assert.ok(integrationPanel.includes("scope==='direct'"));
+assert.ok(integrationPanel.includes("section.state==='ready'||section.state==='partial'"));
+assert.ok(integrationPanel.includes("اشتراك السجلات في الصك لا يثبت"));
+const twinWorkspace=await read('src/app/components/DigitalTwinWorkspace.tsx');
+assert.ok(twinWorkspace.includes("b.id===focusBuildingId"));
+assert.ok(twinWorkspace.includes("deed:focusDeedId?'id:'+focusDeedId:''"));
+for(const file of ['ViewAssetPage','AccountingTransformationViewPage','ViewSiteInspectionPage','ViewDeedPage']){
+ const source=await read('src/app/pages/'+file+'.tsx');
+ assert.ok(source.includes("hasPermission('central_buildings','canView')"));
+ assert.ok(source.includes('/buildings/registry?twin'));
+}
+console.log('✓ GIS enterprise integration scope, explicit identity and reverse record navigation');
