@@ -17,6 +17,8 @@ import { normalizeTwinText, emptyTwinFilters, twinField, matchesTwinBuilding, bu
 
 import { campusKey, campusOptions, sameCampus } from '../utils/digitalTwinCampus';
 
+import { recordedBy } from '../utils/digitalTwinTemporal';
+
 type Props = { focusBuildingId?:string; focusDeedId?:string; buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean; linked: TwinLinkedData };
 type Selection = { kind: 'building'; id: string } | { kind: 'feature'; id: string } | { kind: 'empty' } | null;
 const normalized = normalizeTwinText;
@@ -59,13 +61,14 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const [revision,setRevision]=useState(0);
   const [campus,setCampus]=useState('');
   const [search,setSearch]=useState('');
+  const [recordCutoff,setRecordCutoff]=useState('');
   const [filters,setFilters]=useState<TwinFilters>(()=>({...emptyTwinFilters,deed:focusDeedId?'id:'+focusDeedId:''}));
   const [tone,setTone]=useState<'deed'|'status'>('status');
   const [kinds,setKinds]=useState<DigitalTwinFeature['kind'][]>(['building','vacant_land','unregistered']);
   const [geometryTypes,setGeometryTypes]=useState<string[]>(['point','polygon']);
   const [publication,setPublication]=useState('');
   const [sortOrder,setSortOrder]=useState('number');
-  const clearFilters=()=>{setSearch('');setCampus('');setFilters(emptyTwinFilters);setPublication('');setKinds(['building','vacant_land','unregistered']);setGeometryTypes(['point','polygon']);setShowPoints(true);setShowShapes(true);setSelected(null);};
+  const clearFilters=()=>{setRecordCutoff('');setSearch('');setCampus('');setFilters(emptyTwinFilters);setPublication('');setKinds(['building','vacant_land','unregistered']);setGeometryTypes(['point','polygon']);setShowPoints(true);setShowShapes(true);setSelected(null);};
   const [showPoints,setShowPoints]=useState(true);
   const [showShapes,setShowShapes]=useState(true);
   const [expanded,setExpanded]=useState(false);
@@ -128,10 +131,10 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const coverageReady=Boolean(managedMap&&!featureLoading&&!featureError&&loadedFeatureMap===mapId);
   const coverage=twinCoverage(scopedBuildings,features);
   const effectiveFilters=coverageReady?filters:{...filters,coverage:''};
-  const visibleBuildings=useMemo(()=>scopedBuildings.filter(b=>matchesTwinBuilding(b,q,campus,effectiveFilters,coverageReady?linkedBuildingIds:null)).sort((a,b)=>String(sortOrder==='name'?a.name:sortOrder==='district'?a.district:sortOrder==='city'?a.city:a.buildingNumber).localeCompare(String(sortOrder==='name'?b.name:sortOrder==='district'?b.district:sortOrder==='city'?b.city:b.buildingNumber),'ar',{numeric:true})),[scopedBuildings,q,campus,filters,coverageReady,linkedBuildingIds,sortOrder]);
+  const visibleBuildings=useMemo(()=>scopedBuildings.filter(b=>recordedBy(b.createdAt,recordCutoff)&&matchesTwinBuilding(b,q,campus,effectiveFilters,coverageReady?linkedBuildingIds:null)).sort((a,b)=>String(sortOrder==='name'?a.name:sortOrder==='district'?a.district:sortOrder==='city'?a.city:a.buildingNumber).localeCompare(String(sortOrder==='name'?b.name:sortOrder==='district'?b.district:sortOrder==='city'?b.city:b.buildingNumber),'ar',{numeric:true})),[scopedBuildings,q,campus,filters,coverageReady,linkedBuildingIds,sortOrder,recordCutoff]);
   const visibleIds=useMemo(()=>new Set(visibleBuildings.map(b=>b.id)),[visibleBuildings]);
   const located=useMemo(()=>visibleBuildings.flatMap(b=>{const p=position(b);return p?[{b,p}]:[];}),[visibleBuildings]);
-  const buildingFiltersActive=Boolean(campus||Object.values(effectiveFilters).some(Boolean));
+  const buildingFiltersActive=Boolean(campus||recordCutoff||Object.values(effectiveFilters).some(Boolean));
   const filteredFeatures=useMemo(()=>features.filter(f=>{
     if(!kinds.includes(f.kind)||!geometryTypes.includes(geometryKind(f))||(publication&&f.status!==publication))return false;
     if(f.kind==='building')return Boolean(f.buildingId&&visibleIds.has(f.buildingId));
@@ -180,7 +183,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const imageFeatures=imageSpace&&showShapes?filteredFeatures:[];
   return <section dir="rtl" className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl" aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-[#112a43] p-4 md:p-5">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 11</div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 12</div>
       <h2 className="mt-2 text-xl font-black md:text-2xl">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2>
       <p className="mt-1 text-xs text-slate-300">عرض مكاني للبيانات المسجلة — 2D جغرافي، و2.5D / 3D توضيحي للمخططات الصورية.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading||drawing||linkMode||geometrySaving} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
@@ -210,6 +213,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       <p className="text-xs text-slate-400">فلاتر خصائص المباني تستبعد الأراضي والمواقع التي لا تتوفر لها هذه الخصائص، دون افتراض بيانات عنها. البحث يدعم الأرقام العربية والإنجليزية والكلمات المتعددة.</p>
       {coverageReady&&<div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[['مباني نطاق المخطط',coverage.total],['مرتبطة بالمخطط',coverage.linked],['لها مضلع صوري',coverage.polygons],['بانتظار الربط',coverage.unlinked]].map(([k,v])=><div key={k} className="rounded-lg border border-slate-700 bg-slate-950 p-2"><p className="text-xs text-slate-400">{k}</p><strong className="text-lg text-cyan-200">{v}</strong></div>)}<p className="col-span-full text-xs">اكتمال الربط: {coverage.total?Math.round(100*coverage.linked/coverage.total)+'%':'غير قابل للحساب'} — يشمل مباني النطاق قبل الفلاتر، والارتباطات المسودة والمنشورة المصرح بعرضها.</p></div>}
     </section>
+    <div className="mx-4 mb-3 rounded-xl border border-slate-600 bg-slate-800 p-3 space-y-2"><strong className="text-sm text-cyan-200">4D — التصفية الزمنية للسجل</strong><div className="flex flex-wrap items-end gap-2"><label className="text-xs">السجلات المنشأة حتى تاريخ<input type="date" value={recordCutoff} disabled={drawing||linkMode||geometrySaving} onChange={e=>{setRecordCutoff(e.target.value);setSelected(null);}} className="block rounded bg-slate-900 p-2 text-white"/></label><Button size="sm" variant="outline" disabled={!recordCutoff||drawing||linkMode} onClick={()=>{setRecordCutoff('');setSelected(null);}} className="bg-slate-900 text-white">كل التواريخ</Button></div><p className="text-xs text-slate-300">التصفية بتاريخ إنشاء السجل الثابت بتوقيت الرياض، لا تعيد الأشكال أو حالة الملكية أو الأرصدة كما كانت سابقًا. تعرض البيانات الحالية للسجلات التي أُنشئت حتى التاريخ المختار؛ وتستبعد المواقع غير المرتبطة بمبنى.</p></div>
     {canManage&&!loading&&!error&&<section className="mx-4 mb-3 space-y-2 rounded-xl border border-cyan-700 bg-slate-800 p-3">
       <strong className="text-sm text-cyan-200">إدارة المخططات الجامعية — إدراج أصل جديد</strong>
       <label className="block text-xs">النطاق الجامعي<NativeSelect className="bg-slate-900 text-white" value={uploadCampus} disabled={uploading||drawing||linkMode} onChange={e=>{setUploadCampus(e.target.value);setSourceFile(null);setSourceConfirmed(false);setUploadError('');}}>{scopeOptions.map(s=><option key={s.key} value={s.name}>{s.name}</option>)}</NativeSelect></label>

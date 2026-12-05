@@ -11,6 +11,7 @@ import { getAssetCentralBuildingId,getAccountingCentralBuildingId } from '../uti
 import { formatBuildingRegistrationTime } from '../utils/buildingRegistrationTime';
 import { Button } from './ui/button';
 import { DigitalTwinIntegrationPanel } from './DigitalTwinIntegrationPanel';
+import { DigitalTwinTemporalFinance } from './DigitalTwinTemporalFinance';
 
 import { selectExplicitTwinLinks, type LinkedDataState } from '../utils/digitalTwinLinks';
 export type { LinkedDataState } from '../utils/digitalTwinLinks';
@@ -52,6 +53,7 @@ export const DigitalTwinLandInfo=({feature}:{feature:DigitalTwinFeature})=>{
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(true);
   const [integrationOpen,setIntegrationOpen]=useState(false);
+  const [intelligenceOpen,setIntelligenceOpen]=useState(false);
   useEffect(()=>{
     const ac=new AbortController();setData(null);setError('');setLoading(true);
     if(!allowed||!feature.vacantLandId){setLoading(false);return()=>ac.abort();}
@@ -61,12 +63,12 @@ export const DigitalTwinLandInfo=({feature}:{feature:DigitalTwinFeature})=>{
   if(!allowed)return <p className="text-xs text-slate-300">بيانات الأرض غير مصرح بعرضها.</p>;
   if(loading)return <p className="text-xs text-slate-300">جارٍ تحميل سجل الأرض...</p>;
   if(!data)return <p role="status" className="rounded bg-slate-950 p-3 text-xs text-amber-200">{error||'سجل الأرض غير متوفر'}</p>;
-  return <section className="space-y-3"><h4 className="font-bold text-cyan-200">{data.name}</h4><Details rows={[[ 'رمز الأرض',data.code],['الحرم',data.campus],['حالة الأرض',landStatuses[data.status]||data.status],['المساحة التقريبية المسجلة',area(data.approximateArea)],['المساحة الشاغرة المتحققة',area(data.verifiedVacantArea)],['الاستخدام الحالي',data.currentUse],['وصف الموقع',data.locationDescription],...(deedAllowed?[['رقم الصك',data.deed?.deedNumber] as [string,unknown]]:[])]}/>{deedAllowed&&data.deedId&&<Link className="block rounded-lg border border-cyan-700 p-2 text-center text-xs text-cyan-200" to={'/deeds/'+encodeURIComponent(data.deedId)}>عرض الصك</Link>}<Link className="block rounded-lg border border-slate-600 p-2 text-center text-xs" to="/lands/vacant">فتح وحدة الأراضي الشاغرة</Link><Button size="sm" variant="outline" className="w-full bg-slate-900 text-white" onClick={()=>setIntegrationOpen(v=>!v)}>{integrationOpen?'إخفاء التكامل':'عرض التكامل بين الوحدات'}</Button>{integrationOpen&&<DigitalTwinIntegrationPanel key={data.id} kind="vacant_land" id={data.id}/>}</section>;
+  return <section className="space-y-3"><h4 className="font-bold text-cyan-200">{data.name}</h4><Details rows={[[ 'رمز الأرض',data.code],['الحرم',data.campus],['حالة الأرض',landStatuses[data.status]||data.status],['المساحة التقريبية المسجلة',area(data.approximateArea)],['المساحة الشاغرة المتحققة',area(data.verifiedVacantArea)],['الاستخدام الحالي',data.currentUse],['وصف الموقع',data.locationDescription],...(deedAllowed?[['رقم الصك',data.deed?.deedNumber] as [string,unknown]]:[])]}/>{deedAllowed&&data.deedId&&<Link className="block rounded-lg border border-cyan-700 p-2 text-center text-xs text-cyan-200" to={'/deeds/'+encodeURIComponent(data.deedId)}>عرض الصك</Link>}<Link className="block rounded-lg border border-slate-600 p-2 text-center text-xs" to="/lands/vacant">فتح وحدة الأراضي الشاغرة</Link><Button size="sm" variant="outline" className="w-full bg-slate-900 text-white" onClick={()=>setIntegrationOpen(v=>!v)}>{integrationOpen?'إخفاء التكامل':'عرض التكامل بين الوحدات'}</Button>{integrationOpen&&<DigitalTwinIntegrationPanel key={data.id} kind="vacant_land" id={data.id}/>}<Button size="sm" variant="outline" className="w-full bg-slate-900 text-white" onClick={()=>setIntelligenceOpen(v=>!v)}>{intelligenceOpen?"إخفاء التحليل":"التحليل الزمني والمالي 4D / 5D"}</Button>{intelligenceOpen&&<DigitalTwinTemporalFinance key={data.id} kind="vacant_land" id={data.id}/>}</section>;
 };
 export const DigitalTwinPropertyInfo=({building,feature,linked,onOpen}:{building:MosqueBuilding;feature?:DigitalTwinFeature;linked:TwinLinkedData;onOpen:()=>void})=>{
   const {isAdmin,hasPermission}=usePermissions();
   const can=(module:'assets'|'accounting_transformation'|'mosques'|'site_inspections'|'deeds')=>isAdmin||hasPermission(module,'canView');
-  const [tab,setTab]=useState<'summary'|'documents'|'links'|'integration'>('summary');
+  const [tab,setTab]=useState<'summary'|'documents'|'links'|'integration'|'intelligence'>('summary');
   const [download,setDownload]=useState<string|null>(null);
   const [error,setError]=useState('');
   const assets=useMemo(()=>selectExplicitTwinLinks(linked.assets,building.id,getAssetCentralBuildingId),[linked.assets,building.id]);
@@ -78,7 +80,7 @@ export const DigitalTwinPropertyInfo=({building,feature,linked,onOpen}:{building
     try{const blob=await mosqueApi.buildingDocumentBlob(building.id,id);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name||'building-document';document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
     catch{setError('تعذر تنزيل المستند أو لا تتوفر صلاحية الوصول إليه.');}finally{setDownload(null);}
   };
-  const tabs=[['summary','نظرة عامة'],['documents','المرفقات'],['links','الارتباطات'],['integration','التكامل']] as const;
+  const tabs=[['summary','نظرة عامة'],['documents','المرفقات'],['links','الارتباطات'],['integration','التكامل'],['intelligence','4D / 5D']] as const;
   return <section className="space-y-3" aria-label="لوحة معلومات العقار">
     <div className="rounded-xl border border-cyan-900 bg-[#112a43] p-3"><div className="flex items-start gap-2"><Building2 className="mt-1 h-5 w-5 shrink-0 text-cyan-300"/><div className="min-w-0 flex-1"><p className="text-xs text-cyan-300">{building.buildingNumber}</p><h4 className="break-words text-lg font-black">{building.name||'مبنى دون اسم'}</h4></div></div><div className="mt-2 flex flex-wrap gap-1 text-[11px]"><span className="rounded bg-slate-900 px-2 py-1">{statuses[building.operationalStatus||'']||'الحالة غير محددة'}</span><span className="rounded bg-slate-900 px-2 py-1">{building.deedId?'مرتبط بصك':'غير مرتبط بصك'}</span>{feature&&<span className="rounded bg-slate-900 px-2 py-1">{feature.status==='draft'?'ربط مكاني مسودة':'ربط مكاني منشور'}</span>}</div></div>
     <Photo key={building.id} building={building}/>
@@ -92,6 +94,7 @@ export const DigitalTwinPropertyInfo=({building,feature,linked,onOpen}:{building
       {can('mosques')&&<div className="space-y-1"><h5 className="text-xs font-bold">المساجد والمصليات المرتبطة</h5>{building.sites?.map(s=><p className="rounded bg-slate-950 p-2 text-xs" key={s.id}>{s.name}</p>)}<Link className="block text-xs text-cyan-200" to="/mosques">فتح وحدة العناية بالمساجد والمصليات</Link></div>}
     </div>}
     {tab==='integration'&&<DigitalTwinIntegrationPanel key={building.id} kind="building" id={building.id}/>}
+    {tab==='intelligence'&&<DigitalTwinTemporalFinance key={building.id} kind="building" id={building.id}/>}
     <Button className="w-full bg-cyan-700 text-white hover:bg-cyan-600" onClick={onOpen}><ExternalLink className="h-4 w-4"/> عرض البطاقة الكاملة</Button>
   </section>;
 };

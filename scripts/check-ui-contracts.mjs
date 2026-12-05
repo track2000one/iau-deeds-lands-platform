@@ -265,3 +265,20 @@ assert.ok(orbitCanvas.includes('gl.enable(gl.DEPTH_TEST)'));
 assert.ok(orbitCanvas.includes('gl.readPixels'));
 assert.ok(orbitCanvas.includes('gl.deleteTexture'));
 console.log('✓ 3D concave triangulation, orbit camera, picking and resource cleanup contracts');
+
+
+const temporalSource=await read('src/app/utils/digitalTwinTemporal.ts');
+const temporalCompiled=await transform(temporalSource,{loader:'ts',format:'esm'});
+const temporal=await import('data:text/javascript;base64,'+Buffer.from(temporalCompiled.code).toString('base64'));
+assert.equal(temporal.recordedBy('2026-12-05T20:59:59.999Z','2026-12-05'),true);
+assert.equal(temporal.recordedBy('2026-12-05T21:00:00Z','2026-12-05'),false);
+assert.equal(temporal.recordedBy(null,'2026-12-05'),false);
+assert.equal(temporal.recordedBy(null,''),true);
+assert.equal(temporal.financialDisplay(null),'غير متوفر');
+assert.equal(temporal.financialDisplay('0'),'0');
+assert.equal(temporal.financialDisplay('1234567890123456.1234'),'1,234,567,890,123,456.1234');
+const temporalPanel=await read('src/app/components/DigitalTwinTemporalFinance.tsx');
+assert.ok(temporalPanel.includes('v.propertyId===id&&v.kind===kind'));
+assert.ok(temporalPanel.includes('لا يعيد بناء الشكل'));
+assert.ok(temporalPanel.includes('العملات معروضة منفصلة'));
+console.log('✓ 4D Riyadh date cutoff, 5D precision and data provenance contracts');
