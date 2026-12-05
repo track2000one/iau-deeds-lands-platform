@@ -13,7 +13,6 @@ function buildScene({size,features,selectedId,featureColor,buildingVisual}:Props
  const w=size.width/1600,h=size.height/1600;
  const world=(x:number,y:number):Point2=>[x*w-w/2,y*h-h/2];
  const ground=[[-w/2,0,-h/2],[w/2,0,-h/2],[w/2,0,h/2],[-w/2,0,h/2]];
- [[0,0],[1,0],[1,1],[0,1]].forEach(()=>{});
  const uv=[[0,0],[1,0],[1,1],[0,1]];
  [0,1,2,0,2,3].forEach(i=>vertex(triangles,ground[i],[1,1,1],[0,0,0],uv[i],1));
  let raised=0,symbolic=0,flat=0;
@@ -21,7 +20,7 @@ function buildScene({size,features,selectedId,featureColor,buildingVisual}:Props
   ids.push(f.id);const pick=[...pickColor(ids.length)],selected=f.id===selectedId,c=selected?[.40,.95,1]:rgb(featureColor(f));
   const meta=buildingVisual?.(f),height=f.kind==='building'?displayHeight(meta?.floors,meta?.notExisting):{depth:0,source:'flat'};
   const y=height.depth/1600;
-  const rings=simplePlanRings(f.geometry.type,f.geometry.coordinates,size);
+  const rings=simplePlanRings(f.geometry.type,f.geometry.coordinates,size).filter(r=>r.length<=200);
   let solid=false;
   for(const ring of rings){
    const footprint=ring.map(([x,z])=>world(x/size.width,z/size.height));
