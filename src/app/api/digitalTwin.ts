@@ -25,6 +25,7 @@ export const digitalTwinApi = {
   updateGeometry:(mapId:string,featureId:string,input:{vertices:[number,number][];expectedUpdatedAt:string;confirmed:true})=>apiJson<DigitalTwinFeature>('/api/digital-twin/maps/'+encodeURIComponent(mapId)+'/features/'+encodeURIComponent(featureId)+'/geometry',{method:'PATCH',body:JSON.stringify(input)}),
   linkOptions: (id:string,signal?:AbortSignal)=>apiJson<DigitalTwinLinkOptions>('/api/digital-twin/maps/'+encodeURIComponent(id)+'/link-options',{signal}),
   createPointLink:(id:string,input:DigitalTwinPointLink)=>apiJson<DigitalTwinFeature>('/api/digital-twin/maps/'+encodeURIComponent(id)+'/point-links',{method:'POST',body:JSON.stringify(input)}),
+  uploadCampus: (campus:string,file:File) => apiJson<DigitalTwinMap>('/api/digital-twin/maps/campus-source?campus='+encodeURIComponent(campus)+'&confirmed=true',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:file},60000),
   uploadC1: (file: File) => apiJson<DigitalTwinMap>('/api/digital-twin/maps/c1-source',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:file},60000),
   source: async (id: string, signal?: AbortSignal) => {
     const res=await authenticatedFetch('/api/digital-twin/maps/'+encodeURIComponent(id)+'/source',{signal});

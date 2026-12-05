@@ -11,7 +11,7 @@ export const displayHeight=(floors:unknown,notExisting=false)=>{
   return {depth:22,source:'symbolic' as const};
 };
 const validPoint=(v:unknown):v is PlanPoint=>Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1);
-export const simplePlanRings=(type:string,coordinates:unknown):PlanPoint[][]=>{
+export const simplePlanRings=(type:string,coordinates:unknown,size=planSize):PlanPoint[][]=>{
   const polygons=type==='Polygon'?[coordinates]:type==='MultiPolygon'&&Array.isArray(coordinates)?coordinates:[];
   // Keep holes and malformed footprints flat; never fill a courtyard by guessing.
   if(!polygons.length||polygons.some(p=>!Array.isArray(p)||p.length!==1))return [];
@@ -19,7 +19,7 @@ export const simplePlanRings=(type:string,coordinates:unknown):PlanPoint[][]=>{
   for(const polygon of polygons){
     const ring=polygon[0];
     if(!Array.isArray(ring)||ring.length<4||!ring.every(validPoint)||ring[0][0]!==ring[ring.length-1][0]||ring[0][1]!==ring[ring.length-1][1])return [];
-    const points:PlanPoint[]=ring.slice(0,-1).map(([x,y]:PlanPoint)=>[x*planSize.width,y*planSize.height]);
+    const points:PlanPoint[]=ring.slice(0,-1).map(([x,y]:PlanPoint)=>[x*size.width,y*size.height]);
     if(new Set(points.map(p=>p.join(','))).size<3||!signedArea(points))return [];
     result.push(points);
   }

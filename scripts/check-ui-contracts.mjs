@@ -170,7 +170,11 @@ assert.ok(twinPanel.includes("can('deeds')"));
 console.log('✓ Digital Twin explicit link identity, unavailable/partial states, and authenticated media contracts');
 
 
-const intelligenceSource=await read('src/app/utils/digitalTwinIntelligence.ts');
+const campusSource=await read('src/app/utils/digitalTwinCampus.ts');
+const campusCompiled=await transform(campusSource,{loader:'ts',format:'esm'});
+const campusUrl='data:text/javascript;base64,'+Buffer.from(campusCompiled.code).toString('base64');
+const campusUtil=await import(campusUrl);
+const intelligenceSource=(await read('src/app/utils/digitalTwinIntelligence.ts')).replace("'./digitalTwinCampus'",JSON.stringify(campusUrl));
 const intelligenceCompiled=await transform(intelligenceSource,{loader:'ts',format:'esm'});
 const intelligence=await import('data:text/javascript;base64,'+Buffer.from(intelligenceCompiled.code).toString('base64'));
 const buildingFixture={id:'b1',buildingNumber:'A19',name:'كلية الأسنان',city:'الدمام',district:'الصفا',campusLocation:'الحرم الغربي',deedId:'d1',deed:{deedNumber:'123'},operationalStatus:'maintenance'};
@@ -225,3 +229,15 @@ for(const file of ['ViewAssetPage','AccountingTransformationViewPage','ViewSiteI
  assert.ok(source.includes('/buildings/registry?twin'));
 }
 console.log('✓ GIS enterprise integration scope, explicit identity and reverse record navigation');
+
+assert.equal(campusUtil.campusKey('الحرم الجامعي الغربي'),'west');
+assert.equal(campusUtil.campusKey('الحرم الجامعي الشرقي'),'east');
+assert.equal(campusUtil.sameCampus('الراكة الشمالية','الحرم الغربي'),false);
+assert.equal(campusUtil.campusOptions(['الحرم الغربي','الغربي','نطاق إضافي']).length,6);
+assert.equal(intelligence.matchesTwinBuilding(buildingFixture,'','west',intelligence.emptyTwinFilters,null),true);
+assert.equal(intelligence.matchesTwinBuilding(buildingFixture,'','east',intelligence.emptyTwinFilters,null),false);
+assert.deepEqual(campusUtil.planViewSize(2000,1000),{width:1600,height:800});
+assert.deepEqual(campusUtil.planViewSize(1000,2000),{width:800,height:1600});
+assert.equal(campusUtil.planViewSize(null,1000),null);
+assert.deepEqual(projection.simplePlanRings('Polygon',[rectangle],{width:800,height:1600})[0],[[0,0],[800,0],[800,1600],[0,1600]]);
+console.log('✓ multi-campus scope isolation and landscape/portrait aspect preservation');

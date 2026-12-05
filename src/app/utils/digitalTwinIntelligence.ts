@@ -1,3 +1,4 @@
+import { campusKey } from './digitalTwinCampus';
 import type { MosqueBuilding } from '../api/mosques';
 import type { DigitalTwinFeature } from '../api/digitalTwin';
 export const normalizeTwinText=(v:unknown)=>String(v??'').normalize('NFKC').toLocaleLowerCase('ar').replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/\s+/g,' ').trim();
@@ -9,7 +10,7 @@ export type TwinFilters={city:string;district:string;deed:string;ownership:strin
 export const emptyTwinFilters: TwinFilters={city:'',district:'',deed:'',ownership:'',use:'',status:'',coverage:''};
 export const twinField=(v:unknown)=>String(v??'').trim()||'__missing__';
 export const matchesTwinBuilding=(b:MosqueBuilding,query:string,campus:string,f:TwinFilters,linked:ReadonlySet<string>|null)=>{
- if(campus&&twinField(b.campusLocation)!==campus)return false;
+ if(campus&&(campusKey(b.campusLocation)||'__missing__')!==campus)return false;
  const values=[b.name,b.buildingNumber,b.city,b.district,b.campusLocation,b.deed?.deedNumber,b.primaryUse,b.ownershipType,b.buildingType,twinStatuses[b.operationalStatus||'missing']?.label].map(normalizeTwinText).join(' ');
  if(normalizeTwinText(query).split(' ').filter(Boolean).some(term=>!values.includes(term)))return false;
  const pairs=[[f.city,b.city],[f.district,b.district],[f.ownership,b.ownershipType],[f.use,b.primaryUse],[f.status,b.operationalStatus]] as const;
