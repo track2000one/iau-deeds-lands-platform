@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L, { type LatLngBoundsExpression, type LatLngTuple } from 'leaflet';
 import type { GeoJsonObject } from 'geojson';
@@ -15,7 +15,7 @@ import { DigitalTwinPropertyInfo, DigitalTwinLandInfo, type TwinLinkedData } fro
 
 import { normalizeTwinText, isWestCampus, emptyTwinFilters, twinField, matchesTwinBuilding, buildingTone, geometryKind, twinCoverage, twinStatuses, type TwinFilters } from '../utils/digitalTwinIntelligence';
 
-type Props = { buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean; linked: TwinLinkedData };
+type Props = { focusBuildingId?:string; focusDeedId?:string; buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean; linked: TwinLinkedData };
 type Selection = { kind: 'building'; id: string } | { kind: 'feature'; id: string } | { kind: 'empty' } | null;
 const normalized = normalizeTwinText;
 const position = (b: MosqueBuilding): LatLngTuple | null => {
@@ -40,7 +40,7 @@ const FocusBuilding = ({ point }: { point: LatLngTuple | null }) => {
 };
 const EmptyClick = ({ onEmpty }: { onEmpty: () => void }) => { useMapEvents({click:onEmpty}); return null; };
 
-export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding,canManage,linked }) => {
+export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding,canManage,linked,focusBuildingId,focusDeedId }) => {
   const [sourceFile,setSourceFile]=useState<File|null>(null);
   const [uploading,setUploading]=useState(false);
   const [uploadError,setUploadError]=useState('');
@@ -55,7 +55,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const [revision,setRevision]=useState(0);
   const [campus,setCampus]=useState('');
   const [search,setSearch]=useState('');
-  const [filters,setFilters]=useState<TwinFilters>(emptyTwinFilters);
+  const [filters,setFilters]=useState<TwinFilters>(()=>({...emptyTwinFilters,deed:focusDeedId?'id:'+focusDeedId:''}));
   const [tone,setTone]=useState<'deed'|'status'>('status');
   const [kinds,setKinds]=useState<DigitalTwinFeature['kind'][]>(['building','vacant_land','unregistered']);
   const [geometryTypes,setGeometryTypes]=useState<string[]>(['point','polygon']);
@@ -107,6 +107,8 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
     }catch(e){setUploadError(e instanceof Error?e.message:'تعذر رفع المخطط');}
     finally{setUploading(false);}
   };
+  const appliedFocus=useRef(false);
+  useEffect(()=>{if(!appliedFocus.current&&focusBuildingId&&buildings.some(b=>b.id===focusBuildingId)){appliedFocus.current=true;setSelected({kind:'building',id:focusBuildingId});}},[focusBuildingId,buildings]);
   const activeMap=maps.find(m=>m.id===mapId);
   const canLink=Boolean(canManage&&activeMap?.code==='C1-WEST'&&activeMap.status==='draft'&&activeMap.sourceSha256&&!featureLoading&&!featureError);
   const byId=useMemo(()=>new Map(buildings.map(b=>[b.id,b])),[buildings]);
@@ -174,6 +176,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       <p className="mt-1 text-xs text-slate-300">عرض مكاني للبيانات المسجلة — 2D جغرافي، و2.5D توضيحي للمخططات الصورية.</p></div>
       <Button variant="outline" onClick={()=>setRevision(n=>n+1)} disabled={loading||featureLoading||drawing||linkMode||geometrySaving} className="border-slate-500 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className={`h-4 w-4 ${loading||featureLoading?'animate-spin':''}`}/> تحديث الخرائط</Button>
     </header>
+    {focusBuildingId&&!buildings.some(b=>b.id===focusBuildingId)&&<p className="p-3 text-xs text-amber-200">المبنى المطلوب غير موجود ضمن السجلات المحملة أو المصرح بعرضها.</p>}
     <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
       {[['المباني المطابقة',visibleBuildings.length],['إحداثيات مسجلة',located.length],['بلا إحداثيات صالحة',visibleBuildings.length-located.length],['خرائط GIS المتاحة',loading?'…':error?'—':maps.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-700 bg-slate-800/70 p-3"><div className="text-xs text-slate-300">{k}</div><strong className="mt-1 block text-2xl text-cyan-200">{v}</strong></div>)}
     </div>
