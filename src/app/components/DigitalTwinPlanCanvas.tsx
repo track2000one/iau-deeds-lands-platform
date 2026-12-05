@@ -5,17 +5,21 @@ import { Button } from './ui/button';
 import { DigitalTwinRelief } from './DigitalTwinRelief';
 import { planProjection, simplePlanRings, displayHeight } from '../utils/digitalTwinProjection';
 
+import { planViewSize } from '../utils/digitalTwinCampus';
+
 type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];featureColor?:(feature:DigitalTwinFeature)=>string;buildingVisual?:(feature:DigitalTwinFeature)=>{floors?:number|null;notExisting:boolean};onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null;draftVertices?:[number,number][];activeVertex?:number|null;onVertex?:(index:number)=>void};
-const pathForRing=(ring:unknown):string=>{
+const pathForRing=(ring:unknown,width:number,height:number):string=>{
   if(!Array.isArray(ring)||ring.length<4)return '';
   const valid=ring.every(p=>Array.isArray(p)&&p.length===2&&p.every((v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1));
   if(!valid)return '';
-  return ring.map((p,i)=>(i?'L':'M')+p[0]*1600+' '+p[1]*914).join(' ')+' Z';
+  return ring.map((p,i)=>(i?'L':'M')+p[0]*width+' '+p[1]*height).join(' ')+' Z';
 };
-const polygon=(rings:unknown)=>Array.isArray(rings)?rings.map(pathForRing).filter(Boolean).join(' '):'';
-const pathFor=(f:DigitalTwinFeature)=>f.geometry.type==='Polygon'?polygon(f.geometry.coordinates):f.geometry.type==='MultiPolygon'&&Array.isArray(f.geometry.coordinates)?f.geometry.coordinates.map(polygon).join(' '):'';
+const polygon=(rings:unknown,width:number,height:number)=>Array.isArray(rings)?rings.map(r=>pathForRing(r,width,height)).filter(Boolean).join(' '):'';
+const pathFor=(f:DigitalTwinFeature,width:number,height:number)=>f.geometry.type==='Polygon'?polygon(f.geometry.coordinates,width,height):f.geometry.type==='MultiPolygon'&&Array.isArray(f.geometry.coordinates)?f.geometry.coordinates.map(p=>polygon(p,width,height)).join(' '):'';
 const color=(f:DigitalTwinFeature)=>f.kind==='building'?'#10b981':f.kind==='vacant_land'?'#0ea5e9':'#94a3b8';
 export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=color,buildingVisual,onSelect,onEmpty,selectedId,expanded,onPoint,pendingPoint,draftVertices=[],activeVertex,onVertex})=>{
+  const size=planViewSize(map.imageWidth,map.imageHeight);
+  const {width,height}=size||{width:1600,height:914};
   const [url,setUrl]=useState('');
   const [error,setError]=useState('');
   const [zoom,setZoom]=useState(1);
@@ -26,7 +30,7 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
   const editing=Boolean(onPoint);
   const relief=view==='relief'&&!editing;
   const projection=planProjection(tilt);
-  const raisedCount=relief?features.filter(f=>{const meta=buildingVisual?.(f);return f.kind==='building'&&displayHeight(meta?.floors,meta?.notExisting).depth>0&&simplePlanRings(f.geometry.type,f.geometry.coordinates).length>0;}).length:0;
+  const raisedCount=relief?features.filter(f=>{const meta=buildingVisual?.(f);return f.kind==='building'&&displayHeight(meta?.floors,meta?.notExisting).depth>0&&simplePlanRings(f.geometry.type,f.geometry.coordinates,{width,height}).length>0;}).length:0;
   useEffect(()=>{if(editing)setView('2d');},[editing]);
   useEffect(()=>{
     const controller=new AbortController();let objectUrl='';setUrl('');setError('');setZoom(1);setView('2d');
@@ -38,8 +42,8 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
   },[map.id,map.sourceSha256]);
   return <div dir="rtl" className="flex h-full flex-col bg-slate-950">
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-700 p-2 text-xs">
-      <strong className="text-cyan-200">المخطط الأصلي · C1</strong>
-      <span className="text-slate-300">1600 × 914 · {map.status==='draft'?'مسودة إدارية':'منشور'}</span>
+      <strong className="text-cyan-200">المخطط الأصلي · {map.campus}</strong>
+      <span className="text-slate-300">{map.imageWidth} × {map.imageHeight} · {map.status==='draft'?'مسودة إدارية':'منشور'}</span>
       <div className="flex gap-1" role="group" aria-label="نمط عرض المخطط">
         <Button size="sm" aria-pressed={!relief} className={!relief?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('2d')}>2D</Button>
         <Button size="sm" aria-pressed={relief} disabled={editing} className={relief?'bg-cyan-700 text-white':'bg-slate-800 text-white'} onClick={()=>setView('relief')}>2.5D</Button>
@@ -59,32 +63,32 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
       <span className="text-cyan-200">مباني بارزة: {raisedCount}</span>
     </div>}
     {relief&&<p className="bg-amber-950/60 px-3 py-2 text-xs text-amber-100">بروز توضيحي غير مساحي؛ يتناسب نسبيًا مع عدد الأدوار المسجل عند توفره، وإلا فهو رمزي (*). النقاط والأراضي والأشكال غير المدعومة والمباني غير القائمة تبقى مسطحة. {raisedCount===0?'لا توجد مضلعات مبانٍ قابلة للإبراز ضمن الطبقات الحالية.':''}</p>}
-    {error?<p role="alert" className="p-4 text-amber-200">{error}</p>:!url?<p className="p-4 text-slate-300">جارٍ تحميل المخطط الأصلي...</p>:
+    {!size?<p role="alert" className="p-4 text-amber-200">أبعاد المخطط غير متوفرة أو غير صالحة.</p>:error?<p role="alert" className="p-4 text-amber-200">{error}</p>:!url?<p className="p-4 text-slate-300">جارٍ تحميل المخطط الأصلي...</p>:
       <div className="min-h-0 flex-1 overflow-auto" dir="ltr">
-        <svg viewBox={relief?'0 -80 1600 1074':'0 0 1600 914'} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label="مخطط الراكة الحرم الغربي C1" onClick={event=>{
+        <svg viewBox={relief?`0 -160 ${width} ${height+320}`:`0 0 ${width} ${height}`} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label={map.name} onClick={event=>{
           if(!onPoint){onEmpty();return;}
           const svg=event.currentTarget,matrix=svg.getScreenCTM();
           if(!matrix)return;
           const p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;
           const local=p.matrixTransform(matrix.inverse());
-          const x=local.x/1600,y=local.y/914;
+          const x=local.x/width,y=local.y/height;
           if(x>=0&&x<=1&&y>=0&&y<=1)onPoint([x,y]);
         }}>
-          <g transform={relief?`translate(0 457) scale(1 ${projection.scaleY}) translate(0 -457)`:undefined}>
-          <image href={url} width={1600} height={914} preserveAspectRatio="xMidYMid meet"/>
+          <g transform={relief?`translate(0 ${height/2}) scale(1 ${projection.scaleY}) translate(0 ${-height/2})`:undefined}>
+          <image href={url} width={width} height={height} onError={()=>setError("تعذر فك صورة المخطط الأصلية")} preserveAspectRatio="xMidYMid meet"/>
           {features.map(f=>{
-            const path=pathFor(f);const coord=f.geometry.coordinates;
-            const props={fill:featureColor(f),fillOpacity:.32,stroke:selectedId===f.id?'#fff':featureColor(f),strokeWidth:selectedId===f.id?5:3,className:'outline-none hover:brightness-125 focus-visible:brightness-150',role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/1600,local.y/914]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
+            const path=pathFor(f,width,height);const coord=f.geometry.coordinates;
+            const props={fill:featureColor(f),fillOpacity:.32,stroke:selectedId===f.id?'#fff':featureColor(f),strokeWidth:selectedId===f.id?5:3,className:'outline-none hover:brightness-125 focus-visible:brightness-150',role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/width,local.y/height]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
             if(path)return <path key={f.id} d={path} fillRule="evenodd" {...props}><title>{f.label||'موقع على المخطط'}</title></path>;
-            if(f.geometry.type==='Point'&&Array.isArray(coord)&&coord.length===2&&coord.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))return <circle key={f.id} cx={coord[0]*1600} cy={coord[1]*914} r={9} {...props}><title>{f.label||'موقع على المخطط'}</title></circle>;
+            if(f.geometry.type==='Point'&&Array.isArray(coord)&&coord.length===2&&coord.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))return <circle key={f.id} cx={coord[0]*width} cy={coord[1]*height} r={9} {...props}><title>{f.label||'موقع على المخطط'}</title></circle>;
             return null;
           })}
-          {relief&&<DigitalTwinRelief features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} tilt={tilt} shadows={shadows} labels={labels} onSelect={onSelect}/>}
+          {relief&&<DigitalTwinRelief features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} size={{width,height}} tilt={tilt} shadows={shadows} labels={labels} onSelect={onSelect}/>}
           {draftVertices.length>0&&<g>
-            <polyline points={[...draftVertices,...(draftVertices.length>=3?[draftVertices[0]]:[])].map(p=>p[0]*1600+','+p[1]*914).join(' ')} fill={draftVertices.length>=3?'#06b6d4':'none'} fillOpacity=".22" stroke="#06b6d4" strokeWidth="3" strokeDasharray="7 4" pointerEvents="none"/>
-            {draftVertices.map((p,i)=><g key={i} role="button" tabIndex={0} aria-label={'تحديد الرأس '+(i+1)} onClick={e=>{e.stopPropagation();onVertex?.(i);}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onVertex?.(i);}}} style={{cursor:'pointer'}}><circle cx={p[0]*1600} cy={p[1]*914} r="10" fill={activeVertex===i?'#f59e0b':'#06b6d4'} stroke="white" strokeWidth="2"/><text x={p[0]*1600} y={p[1]*914-15} fontSize="18" fill="#fff" stroke="#0f172a" strokeWidth="3" paintOrder="stroke" textAnchor="middle" pointerEvents="none">{i+1}</text></g>)}
+            <polyline points={[...draftVertices,...(draftVertices.length>=3?[draftVertices[0]]:[])].map(p=>p[0]*width+','+p[1]*height).join(' ')} fill={draftVertices.length>=3?'#06b6d4':'none'} fillOpacity=".22" stroke="#06b6d4" strokeWidth="3" strokeDasharray="7 4" pointerEvents="none"/>
+            {draftVertices.map((p,i)=><g key={i} role="button" tabIndex={0} aria-label={'تحديد الرأس '+(i+1)} onClick={e=>{e.stopPropagation();onVertex?.(i);}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onVertex?.(i);}}} style={{cursor:'pointer'}}><circle cx={p[0]*width} cy={p[1]*height} r="10" fill={activeVertex===i?'#f59e0b':'#06b6d4'} stroke="white" strokeWidth="2"/><text x={p[0]*width} y={p[1]*height-15} fontSize="18" fill="#fff" stroke="#0f172a" strokeWidth="3" paintOrder="stroke" textAnchor="middle" pointerEvents="none">{i+1}</text></g>)}
           </g>}
-          {pendingPoint&&<g pointerEvents="none"><circle cx={pendingPoint[0]*1600} cy={pendingPoint[1]*914} r="15" fill="none" stroke="#ef4444" strokeWidth="3"/><path d={`M${pendingPoint[0]*1600-22} ${pendingPoint[1]*914}h44 M${pendingPoint[0]*1600} ${pendingPoint[1]*914-22}v44`} stroke="#ef4444" strokeWidth="2"/></g>}
+          {pendingPoint&&<g pointerEvents="none"><circle cx={pendingPoint[0]*width} cy={pendingPoint[1]*height} r="15" fill="none" stroke="#ef4444" strokeWidth="3"/><path d={`M${pendingPoint[0]*width-22} ${pendingPoint[1]*height}h44 M${pendingPoint[0]*width} ${pendingPoint[1]*height-22}v44`} stroke="#ef4444" strokeWidth="2"/></g>}
           </g>
         </svg>
       </div>}
