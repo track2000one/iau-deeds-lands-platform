@@ -10,7 +10,7 @@ export type DigitalTwinFeature = {
   id: string; kind: 'building' | 'vacant_land' | 'unregistered';
   label?: string | null; geometry: {type: string; coordinates: unknown};
   status: 'draft' | 'published' | 'archived';
-  buildingId?: string | null; vacantLandId?: string | null;
+  buildingId?: string | null; vacantLandId?: string | null; updatedAt?: string;
 };
 export type DigitalTwinLinkOptions = {
   buildings: Array<{id:string;buildingNumber:string;name?:string|null;campusLocation?:string|null;city?:string|null;district?:string|null;deed?:{deedNumber:string}|null;linked:boolean}>;
@@ -19,9 +19,10 @@ export type DigitalTwinLinkOptions = {
 };
 export type DigitalTwinPointLink = {
   kind:'building'|'vacant_land'|'unregistered';recordId?:string;label?:string;
-  coordinates:[number,number];confirmed:true;
+  coordinates?:[number,number];vertices?:[number,number][];confirmed:true;
 };
 export const digitalTwinApi = {
+  updateGeometry:(mapId:string,featureId:string,input:{vertices:[number,number][];expectedUpdatedAt:string;confirmed:true})=>apiJson<DigitalTwinFeature>('/api/digital-twin/maps/'+encodeURIComponent(mapId)+'/features/'+encodeURIComponent(featureId)+'/geometry',{method:'PATCH',body:JSON.stringify(input)}),
   linkOptions: (id:string,signal?:AbortSignal)=>apiJson<DigitalTwinLinkOptions>('/api/digital-twin/maps/'+encodeURIComponent(id)+'/link-options',{signal}),
   createPointLink:(id:string,input:DigitalTwinPointLink)=>apiJson<DigitalTwinFeature>('/api/digital-twin/maps/'+encodeURIComponent(id)+'/point-links',{method:'POST',body:JSON.stringify(input)}),
   uploadC1: (file: File) => apiJson<DigitalTwinMap>('/api/digital-twin/maps/c1-source',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:file},60000),
