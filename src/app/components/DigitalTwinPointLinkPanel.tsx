@@ -50,7 +50,7 @@ export const DigitalTwinPointLinkPanel:React.FC<Props>=({mapId,point,vertices,on
         <Input value={query} disabled={saving} className="bg-slate-800 text-white" placeholder="بحث برقم المبنى أو الصك أو الاسم" onChange={e=>setQuery(e.target.value)}/>
         <div className="max-h-56 space-y-1 overflow-auto">
           {filtered.map(r=><button key={r.id} type="button" disabled={r.linked||saving} onClick={()=>setRecordId(r.id)} className={`w-full rounded-lg border p-2 text-right text-xs disabled:opacity-50 ${recordId===r.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-800'}`}><strong>{r.code} — {r.name}</strong><div className="mt-1 text-slate-300">{r.campus} · {r.detail}</div><div className="mt-1 text-slate-300">الصك: {r.deed}{r.linked?' · مرتبط مسبقًا':''}</div></button>)}
-          {!filtered.length&&<p className="p-2 text-xs text-slate-400">لا توجد سجلات مطابقة في نطاق C1.</p>}
+          {!filtered.length&&<p className="p-2 text-xs text-slate-400">لا توجد سجلات مطابقة في نطاق المخطط المحدد.</p>}
         </div>
         {selected&&<p className="rounded border border-cyan-700 p-2 text-xs">المختار: {selected.code} — {selected.name} | الصك: {selected.deed}</p>}
       </>}
