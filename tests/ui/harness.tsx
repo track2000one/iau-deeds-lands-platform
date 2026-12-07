@@ -3,6 +3,9 @@
  * or the Vite production entrypoint. It never reads the university database.
  */
 import React from 'react';
+import { DigitalTwinWorkspace } from '../../src/app/components/DigitalTwinWorkspace';
+import { digitalTwinApi } from '../../src/app/api/digitalTwin';
+import type { MosqueBuilding } from '../../src/app/api/mosques';
 import { DigitalTwinOrbit } from '../../src/app/components/DigitalTwinOrbit';
 import type { DigitalTwinFeature } from '../../src/app/api/digitalTwin';
 import { createRoot } from 'react-dom/client';
@@ -147,7 +150,15 @@ function OrbitFixture(){
  const [url]=React.useState(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const ctx=c.getContext('2d')!;ctx.fillStyle='#64748b';ctx.fillRect(0,0,64,64);return c.toDataURL('image/png');});
  return <div style={{height:500,width:800,maxWidth:'100%'}}>{fallback?<p data-testid="orbit-fallback">2D</p>:<DigitalTwinOrbit url={url} size={{width:1600,height:1600}} features={orbitFixtures} selectedId={selected} featureColor={orbitColor} buildingVisual={orbitMeta} onSelect={setSelected} onEmpty={()=>setSelected('')} onFallback={()=>setFallback(true)}/>}<p data-testid="orbit-selected">{selected}</p></div>;
 }
+const workspaceBuildings=[{id:'test-local',buildingNumber:'T-01',name:'مبنى تجريبي محلي',campusLocation:'الحرم الغربي',city:'الدمام',latitude:26.4,longitude:50.1},{id:'test-outside',buildingNumber:'T-02',name:'مبنى تجريبي خارج النطاق',campusLocation:'الحرم الغربي',city:'الدمام',latitude:52,longitude:21}] as MosqueBuilding[];
+function WorkspaceFixture(){
+ return <DigitalTwinWorkspace buildings={workspaceBuildings} onOpenBuilding={()=>{}} canManage={false} linked={{assets:[],accounting:[],assetState:'restricted',accountingState:'restricted'}}/>;
+}
 function Harness() {
+  if(new URLSearchParams(window.location.search).has('workspace')){
+    digitalTwinApi.maps=async()=>({maps:[],capabilities:{editing:false,surveyMeasurements:false}});
+    return <WorkspaceFixture/>;
+  }
   if(new URLSearchParams(window.location.search).has('orbit'))return <OrbitFixture/>;
   return (
     <div className="neo-platform-shell min-h-screen p-4">
