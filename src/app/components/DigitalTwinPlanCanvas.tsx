@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
 import { Button } from './ui/button';
@@ -6,6 +6,7 @@ import { DigitalTwinOrbit } from './DigitalTwinOrbit';
 import { DigitalTwinRelief } from './DigitalTwinRelief';
 import { planProjection, simplePlanRings, displayHeight } from '../utils/digitalTwinProjection';
 
+import { useControlledZoom, limitZoom } from '../utils/digitalTwinZoom';
 import { planViewSize } from '../utils/digitalTwinCampus';
 
 type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];featureColor?:(feature:DigitalTwinFeature)=>string;buildingVisual?:(feature:DigitalTwinFeature)=>{floors?:number|null;notExisting:boolean};onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null;draftVertices?:[number,number][];activeVertex?:number|null;onVertex?:(index:number)=>void};
@@ -24,6 +25,18 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
   const [url,setUrl]=useState('');
   const [error,setError]=useState('');
   const [zoom,setZoom]=useState(1);
+  const [viewport,setViewport]=useState<HTMLDivElement|null>(null);
+  const anchor=useRef<{x:number;y:number;fx:number;fy:number}|null>(null);
+  const currentZoom=useRef(zoom);currentZoom.current=zoom;
+  const zoomHint=useControlledZoom(viewport,(factor,x,y)=>{
+    if(!viewport)return;
+    const rect=viewport.getBoundingClientRect(),next=limitZoom(currentZoom.current*factor,1,4);
+    if(next===currentZoom.current)return;
+    const px=x-rect.left,py=y-rect.top;
+    anchor.current={x:px,y:py,fx:(viewport.scrollLeft+px)/Math.max(1,viewport.scrollWidth),fy:(viewport.scrollTop+py)/Math.max(1,viewport.querySelector('svg')?.getBoundingClientRect().height||viewport.scrollHeight)};
+    currentZoom.current=next;setZoom(next);
+  });
+  useLayoutEffect(()=>{if(!viewport||!anchor.current)return;const a=anchor.current;anchor.current=null;viewport.scrollLeft=a.fx*viewport.scrollWidth-a.x;viewport.scrollTop=a.fy*(viewport.querySelector('svg')?.getBoundingClientRect().height||viewport.scrollHeight)-a.y;},[zoom,viewport]);
   const [view,setView]=useState<'2d'|'relief'|'3d'>('2d');
   const [tilt,setTilt]=useState(35);
   const [shadows,setShadows]=useState(true);
@@ -67,8 +80,10 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
     </div>}
     {relief&&<p className="bg-amber-950/60 px-3 py-2 text-xs text-amber-100">بروز توضيحي غير مساحي؛ يتناسب نسبيًا مع عدد الأدوار المسجل عند توفره، وإلا فهو رمزي (*). النقاط والأراضي والأشكال غير المدعومة والمباني غير القائمة تبقى مسطحة. {raisedCount===0?'لا توجد مضلعات مبانٍ قابلة للإبراز ضمن الطبقات الحالية.':''}</p>}
     {!size?<p role="alert" className="p-4 text-amber-200">أبعاد المخطط غير متوفرة أو غير صالحة.</p>:error?<p role="alert" className="p-4 text-amber-200">{error}</p>:!url?<p className="p-4 text-slate-300">جارٍ تحميل المخطط الأصلي...</p>:
-      orbit?<DigitalTwinOrbit url={url} size={{width,height}} features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} onSelect={onSelect} onEmpty={onEmpty} onFallback={()=>setView("2d")}/>:<div className="min-h-0 flex-1 overflow-auto" dir="ltr">
-        <svg viewBox={relief?`0 -160 ${width} ${height+320}`:`0 0 ${width} ${height}`} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label={map.name} onClick={event=>{
+      orbit?<DigitalTwinOrbit url={url} size={{width,height}} features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} onSelect={onSelect} onEmpty={onEmpty} onFallback={()=>setView("2d")}/>:<div className="relative min-h-0 flex-1 overflow-hidden">
+      {zoomHint&&<div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center"><span className="rounded-lg bg-slate-950/90 px-3 py-2 text-sm text-white">اضغط Ctrl مع عجلة الفأرة لتكبير المخطط</span></div>}
+      <div ref={setViewport} data-testid="twin-plan-viewport" className="h-full min-w-0 w-full overflow-auto" dir="ltr" style={{touchAction:'pan-x pan-y'}}>
+        <svg viewBox={relief?`0 -160 ${width} ${height+320}`:`0 0 ${width} ${height}`} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0,maxWidth:'none'}} aria-label={map.name} onClick={event=>{
           if(!onPoint){onEmpty();return;}
           const svg=event.currentTarget,matrix=svg.getScreenCTM();
           if(!matrix)return;
@@ -94,7 +109,7 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
           {pendingPoint&&<g pointerEvents="none"><circle cx={pendingPoint[0]*width} cy={pendingPoint[1]*height} r="15" fill="none" stroke="#ef4444" strokeWidth="3"/><path d={`M${pendingPoint[0]*width-22} ${pendingPoint[1]*height}h44 M${pendingPoint[0]*width} ${pendingPoint[1]*height-22}v44`} stroke="#ef4444" strokeWidth="2"/></g>}
           </g>
         </svg>
-      </div>}
-    <p className="border-t border-slate-700 p-2 text-xs text-slate-300">المصدر الأصلي محفوظ دون قص أو تعديل. حدود النقر ليست حدودًا مساحية؛ {features.length} شكل ظاهر وفق الفلاتر الحالية.</p>
+      </div></div>}
+    <p className="border-t border-slate-700 p-2 text-xs text-slate-300">التكبير: Ctrl + عجلة الفأرة أو إصبعان على الجوال. المصدر الأصلي محفوظ دون قص أو تعديل. حدود النقر ليست حدودًا مساحية؛ {features.length} شكل ظاهر وفق الفلاتر الحالية.</p>
   </div>;
 };
