@@ -20,6 +20,7 @@ import { campusKey, campusOptions, sameCampus } from '../utils/digitalTwinCampus
 
 import { recordedBy } from '../utils/digitalTwinTemporal';
 
+import { useControlledZoom } from '../utils/digitalTwinZoom';
 import { DigitalTwinReadiness } from './DigitalTwinReadiness';
 
 type Props = { focusBuildingId?:string; focusDeedId?:string; buildings: MosqueBuilding[]; onOpenBuilding: (building: MosqueBuilding) => void; canManage: boolean; linked: TwinLinkedData };
@@ -47,6 +48,15 @@ const FocusBuilding = ({ point }: { point: LatLngTuple | null }) => {
   const map=useMap();
   useEffect(()=>{if(point)map.setView(point,Math.max(map.getZoom(),16),{animate:true});},[map,point?.[0],point?.[1]]);
   return null;
+};
+const CooperativeMapZoom = () => {
+  const map=useMap();
+  const hint=useControlledZoom(map.getContainer(),(factor,x,y)=>{
+    // Leaflet snaps to integral zoom levels; ensure ordinary wheel notches move at least one level.
+    const delta=factor>1?Math.max(1,Math.round(Math.log2(factor))):Math.min(-1,Math.round(Math.log2(factor)));
+    if(factor!==1)map.setZoomAround(map.mouseEventToContainerPoint(new MouseEvent('wheel',{clientX:x,clientY:y})),Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),map.getZoom()+delta)),{animate:false});
+  },false);
+  return hint?<div className="pointer-events-none absolute inset-x-2 top-3 z-[500] flex justify-center"><span className="rounded-lg bg-slate-950/90 px-3 py-2 text-sm text-white shadow-lg">اضغط Ctrl مع عجلة الفأرة لتكبير الخريطة</span></div>:null;
 };
 const EmptyClick = ({ onEmpty }: { onEmpty: () => void }) => { useMapEvents({click:onEmpty}); return null; };
 
@@ -274,9 +284,9 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         <div className={`flex flex-col ${expanded?'min-h-[65vh] flex-1':'h-[clamp(480px,65vh,760px)]'}`}>        <div className="relative isolate min-h-[460px] flex-1" dir="ltr">
           {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} featureColor={shapeTone} buildingVisual={buildingVisual} onSelect={id=>selectSite({kind:'feature',id})} onEmpty={()=>selectSite({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&drawing?addVertex:canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null} draftVertices={drawing?vertices:[]} activeVertex={activeVertex} onVertex={drawing&&!geometrySaving?setActiveVertex:undefined}/>
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
-          :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
+          :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false} touchZoom={true}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-            <FitMap bounds={bounds} fitRevision={fitRevision}/><FocusBuilding point={pointLayer&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>selectSite({kind:'empty'})}/>
+            <CooperativeMapZoom/><FitMap bounds={bounds} fitRevision={fitRevision}/><FocusBuilding point={pointLayer&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>selectSite({kind:'empty'})}/>
             {pointLayer&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selectedBuilding?.id===b.id?10:7} pathOptions={{color:selectedBuilding?.id===b.id?'#f8fafc':'#065f46',fillColor:buildingTone(b,tone),fillOpacity:.9,weight:2,bubblingMouseEvents:false}} eventHandlers={{click:()=>selectSite({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
             {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status+':'+(f.updatedAt||'')+':'+tone} data={f.geometry as GeoJsonObject} style={{color:shapeTone(f),fillOpacity:.25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:8,color:shapeTone(f),bubblingMouseEvents:false})} eventHandlers={{click:()=>selectSite({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
           </MapContainer>:<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-slate-400"/><strong>لا توجد مواقع قابلة للعرض وفق الاختيار الحالي</strong><p className="text-sm text-slate-400">غيّر الفلاتر أو فعّل الطبقات. لا يتم إنشاء إحداثيات بديلة.</p></div>}
