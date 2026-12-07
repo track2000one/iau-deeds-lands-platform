@@ -291,3 +291,13 @@ assert.ok(readinessPanel.includes('آلية النشر غير مفعلة'));
 const readinessWorkspace=await read('src/app/components/DigitalTwinWorkspace.tsx');
 assert.ok(readinessWorkspace.includes('{canManage&&<DigitalTwinReadiness/>}'));
 console.log('✓ GIS readiness diagnostic is administrator-gated and reports missing storage and publication limits');
+
+const phase14Css=await read('src/app/components/DigitalTwinWorkspace.css');
+assert.ok(phase14Css.includes('@container (min-width: 1050px)'));
+assert.ok(phase14Css.includes('grid-column:2; grid-row:1'));
+assert.ok(readinessWorkspace.includes('new ResizeObserver'));
+assert.ok(readinessWorkspace.includes('setFiltersOpen'));
+assert.ok(readinessWorkspace.includes('setDetailsOpen'));
+assert.ok(readinessWorkspace.includes('كل الإحداثيات'));
+assert.ok(readinessWorkspace.includes('setFitAll(true)'));
+console.log('✓ map-first RTL workspace, adaptive width and reversible coordinate focus');
