@@ -6,8 +6,9 @@ import React from 'react';
 import { DigitalTwinWorkspace } from '../../src/app/components/DigitalTwinWorkspace';
 import { digitalTwinApi } from '../../src/app/api/digitalTwin';
 import type { MosqueBuilding } from '../../src/app/api/mosques';
+import { DigitalTwinPlanCanvas } from '../../src/app/components/DigitalTwinPlanCanvas';
 import { DigitalTwinOrbit } from '../../src/app/components/DigitalTwinOrbit';
-import type { DigitalTwinFeature } from '../../src/app/api/digitalTwin';
+import type { DigitalTwinFeature, DigitalTwinMap } from '../../src/app/api/digitalTwin';
 import { createRoot } from 'react-dom/client';
 import '../../src/styles/index.css';
 import { AttachmentPreviewGrid } from '../../src/app/components/AttachmentPreview';
@@ -154,7 +155,16 @@ const workspaceBuildings=[{id:'test-local',buildingNumber:'T-01',name:'مبنى 
 function WorkspaceFixture(){
  return <DigitalTwinWorkspace buildings={workspaceBuildings} onOpenBuilding={()=>{}} canManage={false} linked={{assets:[],accounting:[],assetState:'restricted',accountingState:'restricted'}}/>;
 }
+const planFixture={id:'test-plan',name:'مخطط تجريبي',campus:'الحرم الغربي',code:'C1-WEST',coordinateSpace:'image_normalized',imageWidth:1600,imageHeight:914,sourceSha256:'test',status:'draft'} as DigitalTwinMap;
+function PlanFixture(){
+ const [clicks,setClicks]=React.useState(0);
+ return <div style={{height:500,width:800,maxWidth:'100%'}}><DigitalTwinPlanCanvas map={planFixture} features={orbitFixtures} expanded={false} onSelect={()=>setClicks(n=>n+1)} onEmpty={()=>setClicks(n=>n+1)}/><p data-testid="plan-clicks">{clicks}</p></div>;
+}
 function Harness() {
+  if(new URLSearchParams(window.location.search).has('plan')){
+    digitalTwinApi.source=async()=>{const c=document.createElement('canvas');c.width=160;c.height=91;const ctx=c.getContext('2d')!;ctx.fillStyle='#64748b';ctx.fillRect(0,0,160,91);return new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('fixture')),'image/png'));};
+    return <PlanFixture/>;
+  }
   if(new URLSearchParams(window.location.search).has('workspace')){
     digitalTwinApi.maps=async()=>({maps:[],capabilities:{editing:false,surveyMeasurements:false}});
     return <WorkspaceFixture/>;
