@@ -52,7 +52,7 @@ function buildScene({size,features,selectedId,featureColor,buildingVisual}:Props
 const VS=`attribute vec3 aPosition;attribute vec3 aColor;attribute vec3 aPick;attribute vec2 aUV;attribute float aTexture;uniform mat4 uCamera;varying vec3 vColor;varying vec3 vPick;varying vec2 vUV;varying float vTexture;void main(){gl_Position=uCamera*vec4(aPosition,1.);gl_PointSize=10.;vColor=aColor;vPick=aPick;vUV=aUV;vTexture=aTexture;}`;
 const FS=`precision mediump float;uniform sampler2D uImage;uniform bool uPicking;varying vec3 vColor;varying vec3 vPick;varying vec2 vUV;varying float vTexture;void main(){if(uPicking){gl_FragColor=vec4(vPick,1.);return;}gl_FragColor=vec4(vTexture>.5?texture2D(uImage,vUV).rgb*.82:vColor,1.);}`;
 export function DigitalTwinOrbit(props:Props){
- const canvas=useRef<HTMLCanvasElement>(null);
+ const canvas=useRef<HTMLCanvasElement|null>(null);
  const [zoomSurface,setZoomSurface]=useState<HTMLCanvasElement|null>(null);
  const attachCanvas=React.useCallback((node:HTMLCanvasElement|null)=>{canvas.current=node;setZoomSurface(node);},[]);
  const fingers=useRef(new Map<number,{clientX:number;clientY:number}>());
