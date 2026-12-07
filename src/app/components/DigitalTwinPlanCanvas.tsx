@@ -82,8 +82,8 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
     {!size?<p role="alert" className="p-4 text-amber-200">أبعاد المخطط غير متوفرة أو غير صالحة.</p>:error?<p role="alert" className="p-4 text-amber-200">{error}</p>:!url?<p className="p-4 text-slate-300">جارٍ تحميل المخطط الأصلي...</p>:
       orbit?<DigitalTwinOrbit url={url} size={{width,height}} features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} onSelect={onSelect} onEmpty={onEmpty} onFallback={()=>setView("2d")}/>:<div className="relative min-h-0 flex-1 overflow-hidden">
       {zoomHint&&<div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center"><span className="rounded-lg bg-slate-950/90 px-3 py-2 text-sm text-white">اضغط Ctrl مع عجلة الفأرة لتكبير المخطط</span></div>}
-      <div ref={setViewport} data-testid="twin-plan-viewport" className="h-full overflow-auto" dir="ltr" style={{touchAction:'pan-x pan-y'}}>
-        <svg viewBox={relief?`0 -160 ${width} ${height+320}`:`0 0 ${width} ${height}`} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0}} aria-label={map.name} onClick={event=>{
+      <div ref={setViewport} data-testid="twin-plan-viewport" className="h-full min-w-0 w-full overflow-auto" dir="ltr" style={{touchAction:'pan-x pan-y'}}>
+        <svg viewBox={relief?`0 -160 ${width} ${height+320}`:`0 0 ${width} ${height}`} style={{width:zoom*100+'%',height:'auto',display:'block',minWidth:0,maxWidth:'none'}} aria-label={map.name} onClick={event=>{
           if(!onPoint){onEmpty();return;}
           const svg=event.currentTarget,matrix=svg.getScreenCTM();
           if(!matrix)return;
