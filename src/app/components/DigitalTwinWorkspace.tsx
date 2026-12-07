@@ -4,7 +4,7 @@ import L, { type LatLngBoundsExpression, type LatLngTuple } from 'leaflet';
 import type { GeoJsonObject } from 'geojson';
 import 'leaflet/dist/leaflet.css';
 import './DigitalTwinWorkspace.css';
-import { Building2, Globe, Layers, MapPin, Maximize2, Minimize2, RefreshCw, Search, SlidersHorizontal, PanelLeft, Settings2, List, LocateFixed } from 'lucide-react';
+import { Building2, Globe, MapPin, Maximize2, Minimize2, RefreshCw, Search, SlidersHorizontal, PanelLeft, Settings2, List, LocateFixed } from 'lucide-react';
 import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
 import type { MosqueBuilding } from '../api/mosques';
 import { Button } from './ui/button';
@@ -74,7 +74,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const [geometryTypes,setGeometryTypes]=useState<string[]>(['point','polygon']);
   const [publication,setPublication]=useState('');
   const [sortOrder,setSortOrder]=useState('number');
-  const clearFilters=()=>{setRecordCutoff('');setSearch('');setCampus('');setFilters(emptyTwinFilters);setPublication('');setKinds(['building','vacant_land','unregistered']);setGeometryTypes(['point','polygon']);setShowPoints(true);setShowShapes(true);setSelected(null);};
+  const clearFilters=()=>{setFitAll(false);setRecordCutoff('');setSearch('');setCampus('');setFilters(emptyTwinFilters);setPublication('');setKinds(['building','vacant_land','unregistered']);setGeometryTypes(['point','polygon']);setShowPoints(true);setShowShapes(true);setSelected(null);};
   const [showPoints,setShowPoints]=useState(true);
   const [showShapes,setShowShapes]=useState(true);
   const [expanded,setExpanded]=useState(false);
@@ -126,7 +126,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       const decoded=await createImageBitmap(sourceFile);const valid=decoded.width>0&&decoded.height>0&&decoded.width<=6000&&decoded.height<=6000&&decoded.width*decoded.height<=24000000;decoded.close();if(!valid)throw new Error('أبعاد الصورة تتجاوز الحد المسموح');
       const created=campusKey(uploadCampus)==='west'?await digitalTwinApi.uploadC1(sourceFile):await digitalTwinApi.uploadCampus(uploadCampus,sourceFile);
       setMaps(prev=>[...prev.filter(m=>m.id!==created.id),created]);
-      setMapId(created.id);setCampus('');setSearch('');setSourceFile(null);setSourceConfirmed(false);setRevision(n=>n+1);
+      setMapId(created.id);setAdminOpen(false);setCampus('');setSearch('');setSourceFile(null);setSourceConfirmed(false);setRevision(n=>n+1);
     }catch(e){setUploadError(e instanceof Error?e.message:'تعذر رفع المخطط');}
     finally{setUploading(false);}
   };
@@ -197,18 +197,18 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const selectedBuilding=selected?.kind==='building'?byId.get(selected.id):selectedFeature?.buildingId?byId.get(selectedFeature.buildingId):undefined;
   const editInProgress=drawing||linkMode||geometrySaving;
   const showDetails=detailsOpen||editInProgress;
-  const selectSite=(value:Selection)=>{setSelected(value);setDetailsOpen(true);};
+  const selectSite=(value:Selection)=>{setSelected(value);if(value?.kind==='building'||value?.kind==='feature')setDetailsOpen(true);};
   const changeFilter=(setter:(v:string)=>void,value:string)=>{setter(value);setSelected(null);};
   const imageSpace=activeMap?.coordinateSpace==='image_normalized';
   const imageFeatures=imageSpace&&showShapes?filteredFeatures:[];
-  return <section dir="rtl" className={`rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl ${expanded?'fixed inset-2 z-[1100] flex flex-col overflow-auto':'overflow-hidden'}`} aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
+  return <section dir="rtl" className={`twin-workspace-shell rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl ${expanded?'fixed inset-2 z-[1100] flex flex-col overflow-auto':'overflow-hidden'}`} aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-[#112a43] p-3">
       <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 14</div><h2 className="text-lg font-black">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2></div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(v=>!v)} className="bg-slate-800 text-white"><SlidersHorizontal className="h-4 w-4"/> أدوات التحكم</Button>
         <Button size="sm" variant="outline" aria-expanded={showDetails} disabled={editInProgress} onClick={()=>setDetailsOpen(v=>!v)} className="bg-slate-800 text-white"><PanelLeft className="h-4 w-4"/> معلومات الموقع</Button>
         <Button size="sm" variant="outline" aria-expanded={scopeOpen} onClick={()=>setScopeOpen(v=>!v)} className="bg-slate-800 text-white"><List className="h-4 w-4"/> النطاقات</Button>
-        {canManage&&<Button size="sm" variant="outline" aria-expanded={adminOpen} onClick={()=>setAdminOpen(v=>!v)} className="bg-slate-800 text-white"><Settings2 className="h-4 w-4"/> الإدارة</Button>}
+        {canManage&&<Button size="sm" variant="outline" aria-expanded={adminOpen} disabled={uploading} onClick={()=>setAdminOpen(v=>!v)} className="bg-slate-800 text-white"><Settings2 className="h-4 w-4"/> الإدارة</Button>}
         <Button size="sm" variant="outline" disabled={loading||featureLoading||editInProgress||uploading} onClick={()=>setRevision(n=>n+1)} className="bg-slate-800 text-white"><RefreshCw className="h-4 w-4"/> تحديث</Button>
         <Button size="sm" variant="outline" onClick={()=>setExpanded(v=>!v)} className="bg-slate-800 text-white">{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{expanded?'إنهاء ملء الشاشة':'ملء الشاشة'}</Button>
       </div>
@@ -242,11 +242,11 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
       {drawing&&<p className="text-xs text-cyan-200">الرؤوس: {vertices.length} / 200 {editTarget?' · تعديل ارتباط قائم':' · شكل جديد'}</p>}
     </div>}
     <div className="twin-workspace-grid grid min-h-0 gap-2 p-2" style={{'--twin-filter-width':filtersOpen?filterWidth+'px':'0px','--twin-detail-width':showDetails?detailWidth+'px':'0px'} as React.CSSProperties}>
-      <aside aria-label="أدوات التحكم المكانية" className={`min-w-0 rounded-xl border border-slate-700 bg-slate-800/70 ${filtersOpen?'':'hidden'}`}>
+      <aside aria-label="أدوات التحكم المكانية" data-testid="twin-filters" className={`min-w-0 rounded-xl border border-slate-700 bg-slate-800/70 ${filtersOpen?'':'hidden'}`}>
         <div className="flex items-center justify-between border-b border-slate-700 p-3"><strong className="text-sm text-cyan-200">البحث والطبقات</strong><Button size="sm" variant="ghost" onClick={()=>setFiltersOpen(false)} aria-label="طي أدوات التحكم">×</Button></div>
         <div className="twin-side-scroll space-y-3 overflow-y-auto p-3">
-          <div className="hidden xl:block"><label className="text-xs">عرض اللوحة<input className="block w-full accent-cyan-400" type="range" min={240} max={340} step={20} value={filterWidth} onChange={e=>setFilterWidth(Number(e.target.value))}/></label></div>
-          <div className="grid gap-3">      <label className="space-y-1 text-sm font-semibold">مصدر الخريطة<NativeSelect className="bg-slate-800 text-white" value={mapId} disabled={drawing||linkMode||geometrySaving} onChange={e=>{setFeatures([]);clearFilters();changeFilter(setMapId,e.target.value);}}><option value="registry">الخريطة الجغرافية — إحداثيات السجل</option>{maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.status==='draft'?' (مسودة)':''}</option>)}</NativeSelect></label>
+          <div className="twin-width-control"><label className="text-xs">عرض اللوحة<input className="block w-full accent-cyan-400" type="range" min={240} max={340} step={20} value={filterWidth} onChange={e=>setFilterWidth(Number(e.target.value))}/></label></div>
+          <div className="grid gap-3">      <label className="space-y-1 text-sm font-semibold">مصدر الخريطة<NativeSelect className="bg-slate-800 text-white" value={mapId} disabled={drawing||linkMode||geometrySaving} onChange={e=>{setFitAll(false);setFeatures([]);clearFilters();changeFilter(setMapId,e.target.value);}}><option value="registry">الخريطة الجغرافية — إحداثيات السجل</option>{maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.status==='draft'?' (مسودة)':''}</option>)}</NativeSelect></label>
       <label className="space-y-1 text-sm font-semibold">الحرم / الموقع الجامعي<NativeSelect className="bg-slate-800 text-white" value={campus} disabled={drawing||linkMode} onChange={e=>{setFilters(emptyTwinFilters);changeFilter(setCampus,e.target.value);}}><option value="">جميع المواقع</option>{campuses.map(v=><option key={v.key} value={v.key}>{v.name}</option>)}{mapId==='registry'&&<option value="__missing__">غير محدد</option>}</NativeSelect></label>
       <label className="space-y-1 text-sm font-semibold">بحث مكاني<div className="relative"><Search className="absolute right-3 top-3 h-4 w-4 text-slate-400"/><Input className="bg-slate-900 pr-9 text-white" value={search} disabled={drawing||linkMode} onChange={e=>changeFilter(setSearch,e.target.value)} placeholder="اسم المبنى، الرقم، الصك، المدينة، الحي"/></div></label></div>
           <details open className="rounded-lg border border-slate-600 p-2"><summary className="cursor-pointer font-semibold text-sm text-cyan-200">التصفية والفرز</summary><div className="mt-3 space-y-3">      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-cyan-200">البحث والتصفية المتقدمة</strong><Button size="sm" variant="outline" className="bg-slate-900 text-white" disabled={drawing||linkMode} onClick={clearFilters}>إعادة ضبط الفلاتر والطبقات</Button></div>
@@ -268,10 +268,10 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           <details className="rounded-lg border border-slate-600 p-2"><summary className="cursor-pointer font-semibold text-sm text-cyan-200">4D — التصفية الزمنية</summary><div className="mt-3">    <div className="space-y-2"><div className="flex flex-wrap items-end gap-2"><label className="text-xs">السجلات المنشأة حتى تاريخ<input type="date" value={recordCutoff} disabled={drawing||linkMode||geometrySaving} onChange={e=>{setRecordCutoff(e.target.value);setSelected(null);}} className="block rounded bg-slate-900 p-2 text-white"/></label><Button size="sm" variant="outline" disabled={!recordCutoff||drawing||linkMode} onClick={()=>{setRecordCutoff('');setSelected(null);}} className="bg-slate-900 text-white">كل التواريخ</Button></div><p className="text-xs text-slate-300">التصفية بتاريخ إنشاء السجل الثابت بتوقيت الرياض، لا تعيد الأشكال أو حالة الملكية أو الأرصدة كما كانت سابقًا. تعرض البيانات الحالية للسجلات التي أُنشئت حتى التاريخ المختار؛ وتستبعد المواقع غير المرتبطة بمبنى.</p></div></div></details>
         </div>
       </aside>
-      <main aria-label="مساحة عرض الخريطة" className="min-w-0 flex flex-col overflow-hidden rounded-xl border border-slate-600">
+      <main aria-label="مساحة عرض الخريطة" data-testid="twin-map" className="min-w-0 flex flex-col overflow-hidden rounded-xl border border-slate-600">
         <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-800 p-2 text-sm"><strong>{activeMap?.name||'الخريطة الجغرافية'}</strong>{!imageSpace&&<div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" className="bg-slate-900 text-white" onClick={()=>{setSelected(null);setFitAll(false);setFitRevision(v=>v+1);}}><LocateFixed className="h-4 w-4"/> تركيز المواقع</Button>{outsideCount>0&&mapId==='registry'&&<Button size="sm" variant="outline" className="bg-slate-900 text-white" onClick={()=>{setSelected(null);setFitAll(true);setFitRevision(v=>v+1);}}>كل الإحداثيات ({located.length})</Button>}</div>}</div>
         {preferLocal&&outsideCount>0&&<p className="bg-amber-950 px-3 py-2 text-xs text-amber-200">{outsideCount} إحداثيات خارج نطاق المملكة التقريبي؛ لا تدخل في التركيز الأولي، لكنها تبقى مسجلة وظاهرة عند اختيار كل الإحداثيات أو المبنى مباشرة. تحتاج مراجعة.</p>}
-        <div className={`flex flex-col ${expanded?'min-h-[65vh] flex-1':'h-[clamp(480px,65vh,760px)]'}`}>        <div className="relative isolate h-full min-h-[460px] flex-1" dir="ltr">
+        <div className={`flex flex-col ${expanded?'min-h-[65vh] flex-1':'h-[clamp(480px,65vh,760px)]'}`}>        <div className="relative isolate min-h-[460px] flex-1" dir="ltr">
           {imageSpace&&activeMap?.sourceSha256?<DigitalTwinPlanCanvas key={activeMap.id} map={activeMap} features={imageFeatures} featureColor={shapeTone} buildingVisual={buildingVisual} onSelect={id=>selectSite({kind:'feature',id})} onEmpty={()=>selectSite({kind:'empty'})} selectedId={selectedFeature?.id||imageFeatures.find(f=>f.buildingId===selectedBuilding?.id&&Boolean(f.buildingId))?.id} expanded={expanded} onPoint={canLink&&drawing?addVertex:canLink&&linkMode?setPendingPoint:undefined} pendingPoint={canLink&&linkMode?pendingPoint:null} draftVertices={drawing?vertices:[]} activeVertex={activeVertex} onVertex={drawing&&!geometrySaving?setActiveVertex:undefined}/>
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false}>
@@ -283,7 +283,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         </div></div>
                 <div className="flex flex-wrap gap-4 bg-slate-800 p-2 text-xs">{(tone==='status'?Object.values(twinStatuses):[{label:'مرتبط بصك',color:'#10b981'},{label:'غير مرتبط بصك',color:'#f59e0b'}]).map(v=><span key={v.label} className="flex items-center gap-1"><span style={{color:v.color}}>●</span>{v.label}</span>)}<span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
       </main>
-      <aside aria-label="معلومات الموقع المحدد" className={`min-w-0 rounded-xl border border-slate-700 bg-slate-800/60 ${showDetails?'':'hidden'}`}>
+      <aside aria-label="معلومات الموقع المحدد" data-testid="twin-details" className={`min-w-0 rounded-xl border border-slate-700 bg-slate-800/60 ${showDetails?'':'hidden'}`}>
         <div className="flex items-center justify-between border-b border-slate-700 p-3"><strong className="text-sm text-cyan-200">تفاصيل الموقع والنتائج</strong><Button size="sm" variant="ghost" disabled={editInProgress} aria-label="طي معلومات الموقع" onClick={()=>setDetailsOpen(false)}>×</Button></div>
         <div className="twin-side-scroll space-y-3 overflow-y-auto p-3"><div className="hidden xl:block"><label className="text-xs">عرض اللوحة<input className="block w-full accent-cyan-400" type="range" min={260} max={380} step={20} value={detailWidth} onChange={e=>setDetailWidth(Number(e.target.value))}/></label></div>
                 {canLink&&drawing&&activeMap&&!editTarget&&<DigitalTwinPointLinkPanel key={activeMap.id+'-polygon'} mapId={activeMap.id} point={null} vertices={vertices} onCancel={stopDrawing} onSaved={feature=>{setFeatures(prev=>[...prev,feature]);setSelected({kind:'feature',id:feature.id});stopDrawing();}}/>}
