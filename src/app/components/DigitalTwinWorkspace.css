@@ -1,0 +1,26 @@
+/* RTL workbench; measured by actual workspace width, not screen width. */
+.twin-workspace-shell { container-type: inline-size; }
+.twin-workspace-grid { grid-template-columns: minmax(0,1fr); align-items:start; }
+.twin-workspace-grid > aside, .twin-workspace-grid > main { min-width:0; }
+.twin-side-scroll { max-height:45vh; scrollbar-width:thin; }
+.twin-width-control { display:none; }
+.twin-workspace-grid input:not([type=checkbox]):not([type=range]),
+.twin-workspace-grid select { min-height:38px; max-width:100%; color-scheme:dark; font-size:.875rem; }
+.twin-workspace-grid select { background:#0f172a; color:#f1f5f9; border-color:#475569; }
+.twin-workspace-grid select option { background:#0f172a; color:#f1f5f9; }
+.twin-workspace-grid summary:focus-visible { outline:2px solid #67e8f9; outline-offset:3px; }
+@container (min-width: 1050px) {
+ .twin-workspace-grid { grid-template-columns: minmax(0,var(--twin-filter-width)) minmax(0,1fr) minmax(0,var(--twin-detail-width)); column-gap:0; }
+ .twin-workspace-grid > main { grid-column:2; grid-row:1; margin-inline:4px; }
+ .twin-workspace-grid > aside:first-child { grid-column:1; grid-row:1; }
+ .twin-workspace-grid > aside:last-child { grid-column:3; grid-row:1; }
+ .twin-side-scroll { max-height:clamp(420px,65vh,760px); }
+ .twin-width-control { display:block; }
+}
+@container (max-width: 1049px) {
+ .twin-workspace-grid > main { grid-row:1; }
+}
+@container (min-width: 700px) and (max-width: 1049px) {
+ .twin-workspace-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+ .twin-workspace-grid > main { grid-column:1/-1; }
+}
