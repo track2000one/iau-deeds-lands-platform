@@ -23,3 +23,14 @@ test('3D fallback is available when WebGL is unavailable',async({page})=>{
  await page.getByRole('button',{name:'العودة إلى 2D'}).click();
  await expect(page.getByTestId('orbit-fallback')).toHaveText('2D');
 });
+
+
+test('3D wheel zoom requires Ctrl',async({page})=>{
+ await page.goto('/tests/ui/harness.html?orbit=1');
+ const canvas=page.locator('canvas'),zoom=page.getByRole('slider',{name:'تكبير المشهد'});
+ await expect(canvas).toBeVisible();await expect(page.getByText('جارٍ تجهيز المشهد...')).toHaveCount(0);
+ await canvas.dispatchEvent('wheel',{deltaY:-120,ctrlKey:false,bubbles:true,cancelable:true});
+ await expect(zoom).toHaveValue('1');
+ await canvas.dispatchEvent('wheel',{deltaY:-120,ctrlKey:true,bubbles:true,cancelable:true});
+ await expect.poll(async()=>Number(await zoom.inputValue())).toBeGreaterThan(1);
+});
