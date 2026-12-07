@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type { DigitalTwinFeature } from '../api/digitalTwin';
 import { displayHeight,simplePlanRings } from '../utils/digitalTwinProjection';
 import { cameraMatrix,clamp,orbitAngle,meshFootprint,pickColor,decodePick,type Point2 } from '../utils/digitalTwin3D';
+import { useControlledZoom, touchDistance } from '../utils/digitalTwinZoom';
 import { Button } from './ui/button';
 
 type Props={url:string;size:{width:number;height:number};features:DigitalTwinFeature[];selectedId?:string;featureColor:(f:DigitalTwinFeature)=>string;buildingVisual?:(f:DigitalTwinFeature)=>{floors?:number|null;notExisting:boolean};onSelect:(id:string)=>void;onEmpty:()=>void;onFallback:()=>void};
@@ -52,10 +53,16 @@ const VS=`attribute vec3 aPosition;attribute vec3 aColor;attribute vec3 aPick;at
 const FS=`precision mediump float;uniform sampler2D uImage;uniform bool uPicking;varying vec3 vColor;varying vec3 vPick;varying vec2 vUV;varying float vTexture;void main(){if(uPicking){gl_FragColor=vec4(vPick,1.);return;}gl_FragColor=vec4(vTexture>.5?texture2D(uImage,vUV).rgb*.82:vColor,1.);}`;
 export function DigitalTwinOrbit(props:Props){
  const canvas=useRef<HTMLCanvasElement>(null);
+ const [zoomSurface,setZoomSurface]=useState<HTMLCanvasElement|null>(null);
+ const attachCanvas=React.useCallback((node:HTMLCanvasElement|null)=>{canvas.current=node;setZoomSurface(node);},[]);
+ const fingers=useRef(new Map<number,{clientX:number;clientY:number}>());
+ const pinchDistance=useRef(0);
+ const gesture=useRef(false);
  const drawRef=useRef<((pick?:boolean)=>void)|null>(null);
  const pickRef=useRef<((x:number,y:number)=>number)|null>(null);
  const scene=useMemo(()=>buildScene(props),[props.features,props.size.width,props.size.height,props.selectedId,props.featureColor,props.buildingVisual]);
  const [yaw,setYaw]=useState(0),[pitch,setPitch]=useState(55),[zoom,setZoom]=useState(1);
+ const zoomHint=useControlledZoom(zoomSurface,factor=>setZoom(v=>clamp(v*factor,.65,3)),false);
  const [error,setError]=useState(''),[ready,setReady]=useState(false),[retry,setRetry]=useState(0);
  const camera=useRef({yaw,pitch,zoom});camera.current={yaw,pitch,zoom};
  const drag=useRef<{x:number;y:number;lastX:number;lastY:number;moved:boolean}|null>(null);
@@ -122,7 +129,29 @@ export function DigitalTwinOrbit(props:Props){
   <p className="px-3 py-1 text-xs text-amber-200">مجسمات توضيحية غير مساحية · {scene.raised} مبنى بارز ({scene.symbolic} ارتفاع رمزي) · {scene.flat} شكل مسطح/نقطة/حدود. الأشكال ذات الفراغات أو غير القابلة للتثليث تعرض كحدود فقط.</p>
   {error&&<div role="alert" className="p-3 text-sm text-amber-200">{error}<Button size="sm" onClick={props.onFallback}>العودة إلى 2D</Button><Button size="sm" variant="outline" onClick={()=>setRetry(v=>v+1)}>إعادة المحاولة</Button></div>}
   {!ready&&!error&&<p className="p-2 text-xs">جارٍ تجهيز المشهد...</p>}
-  <canvas ref={canvas} aria-label="مشهد ثلاثي الأبعاد للمخطط؛ استخدم أشرطة الكاميرا أو قائمة المباني للتحديد" className="min-h-0 w-full flex-1 cursor-grab bg-slate-950 active:cursor-grabbing" style={{touchAction:'none',visibility:error?'hidden':'visible'}} onPointerDown={e=>{if(!ready)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false};}} onPointerMove={e=>{const d=drag.current;if(!d)return;const dx=e.clientX-d.lastX,dy=e.clientY-d.lastY;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>5)d.moved=true;if(d.moved){setYaw(v=>orbitAngle(v+dx*.35));setPitch(v=>clamp(v-dy*.25,20,85));}d.lastX=e.clientX;d.lastY=e.clientY;}} onPointerUp={e=>{const d=drag.current;drag.current=null;if(!d||d.moved)return;const id=pickRef.current?.(e.clientX,e.clientY)||0;const feature=scene.ids[id-1];if(feature)props.onSelect(feature);else props.onEmpty();}} onPointerCancel={()=>{drag.current=null;}}/>
-  <p className="p-2 text-xs text-slate-400">اسحب لتدوير المشهد، واضغط على المجسم لفتح بياناته. ألوان الطبقات من الفلاتر الحالية.</p>
+  <div className="relative min-h-0 flex flex-1">
+  {zoomHint&&<div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center"><span className="rounded-lg bg-slate-950/90 px-3 py-2 text-sm text-white">اضغط Ctrl مع عجلة الفأرة لتكبير المشهد</span></div>}
+  <canvas ref={attachCanvas} aria-label="مشهد ثلاثي الأبعاد للمخطط؛ استخدم أشرطة الكاميرا أو قائمة المباني للتحديد" className="min-h-0 w-full flex-1 cursor-grab bg-slate-950 active:cursor-grabbing" style={{touchAction:'none',visibility:error?'hidden':'visible'}}
+    onPointerDown={e=>{
+      if(!ready)return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      fingers.current.set(e.pointerId,{clientX:e.clientX,clientY:e.clientY});
+      if(fingers.current.size===1){gesture.current=false;drag.current={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false};}
+      else{gesture.current=true;drag.current=null;const [a,b]=[...fingers.current.values()];pinchDistance.current=touchDistance(a,b);}
+    }}
+    onPointerMove={e=>{
+      if(!fingers.current.has(e.pointerId))return;
+      fingers.current.set(e.pointerId,{clientX:e.clientX,clientY:e.clientY});
+      if(fingers.current.size>=2){const [a,b]=[...fingers.current.values()],distance=touchDistance(a,b);if(distance>0&&pinchDistance.current>0){const factor=distance/pinchDistance.current;setZoom(v=>clamp(v*factor,.65,3));}pinchDistance.current=distance;return;}
+      if(gesture.current)return;
+      const d=drag.current;if(!d)return;const dx=e.clientX-d.lastX,dy=e.clientY-d.lastY;
+      if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>5)d.moved=true;
+      if(d.moved){setYaw(v=>orbitAngle(v+dx*.35));setPitch(v=>clamp(v-dy*.25,20,85));}d.lastX=e.clientX;d.lastY=e.clientY;
+    }}
+    onPointerUp={e=>{if(!fingers.current.delete(e.pointerId))return;pinchDistance.current=0;const d=drag.current;drag.current=null;if(gesture.current||!d||d.moved)return;const id=pickRef.current?.(e.clientX,e.clientY)||0;const feature=scene.ids[id-1];if(feature)props.onSelect(feature);else props.onEmpty();}}
+    onPointerCancel={e=>{fingers.current.delete(e.pointerId);pinchDistance.current=0;drag.current=null;gesture.current=true;}}
+    onLostPointerCapture={e=>{if(fingers.current.delete(e.pointerId)){pinchDistance.current=0;drag.current=null;gesture.current=true;}}}/>
+  </div>
+  <p className="p-2 text-xs text-slate-400">اسحب لتدوير المشهد، واضغط على المجسم لفتح بياناته. للتكبير Ctrl + عجلة الفأرة أو إصبعان على الجوال. ألوان الطبقات من الفلاتر الحالية.</p>
  </div>;
 }
