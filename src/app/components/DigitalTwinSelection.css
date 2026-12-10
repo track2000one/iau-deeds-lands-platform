@@ -1,0 +1,15 @@
+/* Selection is independent of the data-driven status palette.
+   Only the active location pulses; the core never flashes or disappears. */
+.twin-selected-halo { pointer-events:none!important; }
+.twin-selection-ring { transform-box:fill-box; transform-origin:center; animation:twin-selection-ripple 1.4s ease-out 3; opacity:.6; }
+.twin-selected-core { filter:drop-shadow(0 0 4px #ef4444); }
+.twin-selection-badge { position:relative; width:30px; height:30px; pointer-events:none!important; }
+.twin-selection-badge::before,.twin-selection-badge::after { content:""; position:absolute; inset:4px; border-radius:50%; }
+.twin-selection-badge::before { border:2px solid #ef4444; background:rgba(239,68,68,.12); animation:twin-selection-ripple 1.4s ease-out 3; }
+.twin-selection-badge::after { inset:9px; background:#ef4444; border:2px solid white; box-shadow:0 0 7px #ef4444; }
+.twin-shape-normal:hover { stroke:#f59e0b; stroke-width:3; }
+.twin-shape-selected { filter:drop-shadow(0 0 3px #ef4444); }
+@keyframes twin-selection-ripple { from {transform:scale(.85);opacity:.85;} to {transform:scale(2.1);opacity:0;} }
+@media(prefers-reduced-motion:reduce) {
+ .twin-selection-ring,.twin-selection-badge::before { animation:none!important;opacity:.5; }
+}
