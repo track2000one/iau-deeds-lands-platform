@@ -10,6 +10,7 @@ test('3D synthetic scene renders, picks a building and rotates',async({page})=>{
  expect(bounds.width).toBeGreaterThan(100);
  await canvas.click({position:{x:bounds.width/2,y:bounds.height/2}});
  await expect(page.getByTestId('orbit-selected')).toHaveText('synthetic-building');
+ await expect(page.getByTestId('twin-3d-selection-pulse')).toBeVisible();
  const slider=page.getByRole('slider',{name:'دوران الكاميرا'});
  await slider.fill('180');
  await expect(slider).toHaveValue('180');
