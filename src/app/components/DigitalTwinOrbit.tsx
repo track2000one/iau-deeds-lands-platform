@@ -3,10 +3,12 @@ import type { DigitalTwinFeature } from '../api/digitalTwin';
 import { displayHeight,simplePlanRings } from '../utils/digitalTwinProjection';
 import { cameraMatrix,clamp,orbitAngle,meshFootprint,pickColor,decodePick,type Point2 } from '../utils/digitalTwin3D';
 import { useControlledZoom, touchDistance } from '../utils/digitalTwinZoom';
+import { selectedColor,selectionAnchor } from '../utils/digitalTwinSelection';
+import './DigitalTwinSelection.css';
 import { Button } from './ui/button';
 
 type Props={url:string;size:{width:number;height:number};features:DigitalTwinFeature[];selectedId?:string;featureColor:(f:DigitalTwinFeature)=>string;buildingVisual?:(f:DigitalTwinFeature)=>{floors?:number|null;notExisting:boolean};onSelect:(id:string)=>void;onEmpty:()=>void;onFallback:()=>void};
-type Scene={triangles:Float32Array;lines:Float32Array;points:Float32Array;ids:string[];raised:number;symbolic:number;flat:number};
+type Scene={triangles:Float32Array;lines:Float32Array;points:Float32Array;ids:string[];raised:number;symbolic:number;flat:number;selectedAnchor:number[]|null};
 const rgb=(hex:string)=>{const n=/^#[0-9a-f]{6}$/i.test(hex)?parseInt(hex.slice(1),16):0x94a3b8;return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];};
 const vertex=(out:number[],p:number[],color:number[],pick:number[],uv=[0,0],texture=0)=>out.push(...p,...color,...pick.slice(0,3),...uv,texture);
 function buildScene({size,features,selectedId,featureColor,buildingVisual}:Props):Scene{
@@ -16,9 +18,9 @@ function buildScene({size,features,selectedId,featureColor,buildingVisual}:Props
  const ground=[[-w/2,0,-h/2],[w/2,0,-h/2],[w/2,0,h/2],[-w/2,0,h/2]];
  const uv=[[0,0],[1,0],[1,1],[0,1]];
  [0,1,2,0,2,3].forEach(i=>vertex(triangles,ground[i],[1,1,1],[0,0,0],uv[i],1));
- let raised=0,symbolic=0,flat=0;
+ let raised=0,symbolic=0,flat=0;let selectedAnchor:number[]|null=null;
  for(const f of features){
-  ids.push(f.id);const pick=[...pickColor(ids.length)],selected=f.id===selectedId,c=selected?[.40,.95,1]:rgb(featureColor(f));
+  ids.push(f.id);const pick=[...pickColor(ids.length)],selected=f.id===selectedId,c=selected?rgb(selectedColor):rgb(featureColor(f));
   const meta=buildingVisual?.(f),height=f.kind==='building'?displayHeight(meta?.floors,meta?.notExisting):{depth:0,source:'flat'};
   const y=height.depth/1600;
   const rings=simplePlanRings(f.geometry.type,f.geometry.coordinates,size).filter(r=>r.length<=200);
@@ -32,6 +34,7 @@ function buildScene({size,features,selectedId,featureColor,buildingVisual}:Props
    for(const wall of mesh.walls)for(let i=0;i<wall.positions.length;i+=3)vertex(triangles,wall.positions.slice(i,i+3),c.map(v=>v*wall.shade),pick);
    footprint.forEach((a,i)=>{const b=footprint[(i+1)%footprint.length];for(const p of [a,b])vertex(lines,[p[0],y+.002,p[1]],selected?[1,1,1]:c.map(v=>v*.65),pick);});
   }
+  if(selected){const a=selectionAnchor(f.geometry.type,f.geometry.coordinates);if(a&&a.every(v=>v>=0&&v<=1)){const [x,z]=world(...a);selectedAnchor=[x,solid?y+.003:.004,z];}}
   if(solid&&y>0){raised++;if(height.source==='symbolic')symbolic++;}
   else {
    flat++;
@@ -47,12 +50,13 @@ function buildScene({size,features,selectedId,featureColor,buildingVisual}:Props
    }
   }
  }
- return {triangles:new Float32Array(triangles),lines:new Float32Array(lines),points:new Float32Array(points),ids,raised,symbolic,flat};
+ return {triangles:new Float32Array(triangles),lines:new Float32Array(lines),points:new Float32Array(points),ids,raised,symbolic,flat,selectedAnchor};
 }
 const VS=`attribute vec3 aPosition;attribute vec3 aColor;attribute vec3 aPick;attribute vec2 aUV;attribute float aTexture;uniform mat4 uCamera;varying vec3 vColor;varying vec3 vPick;varying vec2 vUV;varying float vTexture;void main(){gl_Position=uCamera*vec4(aPosition,1.);gl_PointSize=10.;vColor=aColor;vPick=aPick;vUV=aUV;vTexture=aTexture;}`;
 const FS=`precision mediump float;uniform sampler2D uImage;uniform bool uPicking;varying vec3 vColor;varying vec3 vPick;varying vec2 vUV;varying float vTexture;void main(){if(uPicking){gl_FragColor=vec4(vPick,1.);return;}gl_FragColor=vec4(vTexture>.5?texture2D(uImage,vUV).rgb*.82:vColor,1.);}`;
 export function DigitalTwinOrbit(props:Props){
  const canvas=useRef<HTMLCanvasElement|null>(null);
+ const pulse=useRef<HTMLDivElement|null>(null);
  const [zoomSurface,setZoomSurface]=useState<HTMLCanvasElement|null>(null);
  const attachCanvas=React.useCallback((node:HTMLCanvasElement|null)=>{canvas.current=node;setZoomSurface(node);},[]);
  const fingers=useRef(new Map<number,{clientX:number;clientY:number}>());
@@ -100,7 +104,13 @@ export function DigitalTwinOrbit(props:Props){
     gl.viewport(0,0,w,h);gl.clearColor(picking?0:.035,picking?0:.07,picking?0:.12,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(imageLoc,0);
-    const c=camera.current;gl.uniformMatrix4fv(cameraLoc,false,cameraMatrix(c.yaw,c.pitch,c.zoom,w/h,.78));gl.uniform1i(pickLoc,picking?1:0);
+    const c=camera.current,matrix=cameraMatrix(c.yaw,c.pitch,c.zoom,w/h,.78);gl.uniformMatrix4fv(cameraLoc,false,matrix);gl.uniform1i(pickLoc,picking?1:0);
+    if(!picking&&pulse.current&&scene.selectedAnchor){
+      const [x,y,z]=scene.selectedAnchor;
+      const px=matrix[0]*x+matrix[4]*y+matrix[8]*z+matrix[12],py=matrix[1]*x+matrix[5]*y+matrix[9]*z+matrix[13];
+      pulse.current.style.left=((px+1)*50)+'%';pulse.current.style.top=((1-py)*50)+'%';
+      pulse.current.style.visibility=Math.abs(px)<=1&&Math.abs(py)<=1?'visible':'hidden';
+    }
     for(const batch of batches){gl.bindBuffer(gl.ARRAY_BUFFER,batch.buffer);for(const a of locs){if(a.loc>=0){gl.enableVertexAttribArray(a.loc);gl.vertexAttribPointer(a.loc,a.count,gl.FLOAT,false,48,a.offset*4);}}gl.drawArrays(batch.mode,0,batch.count);}
    };
    const img=new Image();img.onload=()=>{
@@ -129,8 +139,9 @@ export function DigitalTwinOrbit(props:Props){
   <p className="px-3 py-1 text-xs text-amber-200">مجسمات توضيحية غير مساحية · {scene.raised} مبنى بارز ({scene.symbolic} ارتفاع رمزي) · {scene.flat} شكل مسطح/نقطة/حدود. الأشكال ذات الفراغات أو غير القابلة للتثليث تعرض كحدود فقط.</p>
   {error&&<div role="alert" className="p-3 text-sm text-amber-200">{error}<Button size="sm" onClick={props.onFallback}>العودة إلى 2D</Button><Button size="sm" variant="outline" onClick={()=>setRetry(v=>v+1)}>إعادة المحاولة</Button></div>}
   {!ready&&!error&&<p className="p-2 text-xs">جارٍ تجهيز المشهد...</p>}
-  <div className="relative min-h-0 flex flex-1">
+  <div className="relative min-h-0 flex flex-1 overflow-hidden">
   {zoomHint&&<div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center"><span className="rounded-lg bg-slate-950/90 px-3 py-2 text-sm text-white">اضغط Ctrl مع عجلة الفأرة لتكبير المشهد</span></div>}
+  {scene.selectedAnchor&&!error&&<div ref={pulse} key={props.selectedId} data-testid="twin-3d-selection-pulse" aria-hidden="true" className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{visibility:'hidden'}}><div className="twin-selection-badge"/></div>}
   <canvas ref={attachCanvas} aria-label="مشهد ثلاثي الأبعاد للمخطط؛ استخدم أشرطة الكاميرا أو قائمة المباني للتحديد" className="min-h-0 w-full flex-1 cursor-grab bg-slate-950 active:cursor-grabbing" style={{touchAction:'none',visibility:error?'hidden':'visible'}}
     onPointerDown={e=>{
       if(!ready)return;
