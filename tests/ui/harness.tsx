@@ -158,7 +158,8 @@ function WorkspaceFixture(){
 const planFixture={id:'test-plan',name:'مخطط تجريبي',campus:'الحرم الغربي',code:'C1-WEST',coordinateSpace:'image_normalized',imageWidth:1600,imageHeight:914,sourceSha256:'test',status:'draft'} as DigitalTwinMap;
 function PlanFixture(){
  const [clicks,setClicks]=React.useState(0);
- return <div style={{height:500,width:800,maxWidth:'100%'}}><DigitalTwinPlanCanvas map={planFixture} features={orbitFixtures} expanded={false} onSelect={()=>setClicks(n=>n+1)} onEmpty={()=>setClicks(n=>n+1)}/><p data-testid="plan-clicks">{clicks}</p></div>;
+ const [selected,setSelected]=React.useState('');
+ return <div style={{height:500,width:800,maxWidth:'100%'}}><DigitalTwinPlanCanvas map={planFixture} features={orbitFixtures} expanded={false} selectedId={selected} onSelect={id=>{setSelected(id);setClicks(n=>n+1);}} onEmpty={()=>{setSelected('');setClicks(n=>n+1);}}/><p data-testid="plan-clicks">{clicks}</p></div>;
 }
 function Harness() {
   if(new URLSearchParams(window.location.search).has('plan')){
