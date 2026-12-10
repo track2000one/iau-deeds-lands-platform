@@ -1,4 +1,6 @@
 import React, { useMemo } from 'react';
+import { DigitalTwinSelectionPulse } from './DigitalTwinSelectionPulse';
+import { selectedColor } from '../utils/digitalTwinSelection';
 import type { DigitalTwinFeature } from '../api/digitalTwin';
 import { displayHeight, frontWalls, planProjection, simplePlanRings, svgPoints, type PlanPoint } from '../utils/digitalTwinProjection';
 
@@ -21,11 +23,11 @@ export const DigitalTwinRelief:React.FC<Props>=({features,selectedId,featureColo
     {entries.map(({f,ring,i,height})=>{
       const depth=height.depth*projection.depthFactor/projection.scaleY;
       const roof=ring.map(([x,y]):PlanPoint=>[x,y-depth]);
-      const color=featureColor(f),active=selectedId===f.id;
+      const active=selectedId===f.id,color=active?selectedColor:featureColor(f);
       const center=roof.reduce(([x,y],[a,b])=>[x+a/roof.length,y+b/roof.length],[0,0]);
       return <g key={f.id+'-relief-'+i} role="button" tabIndex={0} aria-label={f.label||'مبنى على المخطط'} aria-pressed={active}
         className="cursor-pointer outline-none hover:brightness-125 focus-visible:brightness-150"
-        style={active?{filter:'drop-shadow(0 0 5px #22d3ee)'}:undefined}
+        style={active?{filter:'drop-shadow(0 0 5px #ef4444)'}:undefined}
         onClick={e=>{e.stopPropagation();onSelect(f.id);}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}}>
         <title>{f.label||'مبنى'} — {height.source==='floors'?'بروز نسبي حسب عدد الأدوار المسجل':'بروز رمزي لعدم توفر عدد أدوار صالح'}</title>
         {frontWalls(ring,depth).map((wall,j)=><g key={j}><polygon points={svgPoints(wall.points)} fill={color} stroke="#0f172a" strokeWidth="1.4"/><polygon points={svgPoints(wall.points)} fill="#0f172a" opacity={wall.shade} pointerEvents="none"/></g>)}
@@ -33,5 +35,6 @@ export const DigitalTwinRelief:React.FC<Props>=({features,selectedId,featureColo
         {labels&&<text x={center[0]} y={center[1]} transform={`translate(0 ${center[1]}) scale(1 ${1/projection.scaleY}) translate(0 ${-center[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="14" fontWeight="bold" fill="#fff" stroke="#0f172a" strokeWidth="3" paintOrder="stroke" pointerEvents="none">{(f.label||'مبنى').split(' — ')[0].slice(0,24)}{height.source==='symbolic'?' *':''}</text>}
       </g>;
     })}
+    {(()=>{const entry=entries.find(e=>e.f.id===selectedId);if(!entry)return null;const [x,y]=entry.ring[0];return <DigitalTwinSelectionPulse key={selectedId} x={x} y={y-entry.height.depth*projection.depthFactor/projection.scaleY}/>;})()}
   </g>;
 };

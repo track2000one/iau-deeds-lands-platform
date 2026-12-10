@@ -4,6 +4,7 @@ import L, { type LatLngBoundsExpression, type LatLngTuple } from 'leaflet';
 import type { GeoJsonObject } from 'geojson';
 import 'leaflet/dist/leaflet.css';
 import './DigitalTwinWorkspace.css';
+import './DigitalTwinSelection.css';
 import { Building2, Globe, MapPin, Maximize2, Minimize2, RefreshCw, Search, SlidersHorizontal, PanelLeft, Settings2, List, LocateFixed } from 'lucide-react';
 import { digitalTwinApi, type DigitalTwinMap, type DigitalTwinFeature } from '../api/digitalTwin';
 import type { MosqueBuilding } from '../api/mosques';
@@ -20,6 +21,7 @@ import { campusKey, campusOptions, sameCampus } from '../utils/digitalTwinCampus
 
 import { recordedBy } from '../utils/digitalTwinTemporal';
 
+import { selectionAnchor } from '../utils/digitalTwinSelection';
 import { useControlledZoom } from '../utils/digitalTwinZoom';
 import { DigitalTwinReadiness } from './DigitalTwinReadiness';
 
@@ -57,6 +59,14 @@ const CooperativeMapZoom = () => {
     if(factor!==1)map.setZoomAround(map.mouseEventToContainerPoint(new MouseEvent('wheel',{clientX:x,clientY:y})),Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),map.getZoom()+delta)),{animate:false});
   },false);
   return hint?<div className="pointer-events-none absolute inset-x-2 top-3 z-[500] flex justify-center"><span className="rounded-lg bg-slate-950/90 px-3 py-2 text-sm text-white shadow-lg">اضغط Ctrl مع عجلة الفأرة لتكبير الخريطة</span></div>:null;
+};
+const SelectedLocationHalo=({point,identity}:{point:LatLngTuple;identity:string})=>{
+ const map=useMap();
+ useEffect(()=>{
+  const halo=L.marker(point,{icon:L.divIcon({className:'twin-selected-halo',html:'<div class="twin-selection-badge" aria-hidden="true"></div>',iconSize:[30,30],iconAnchor:[15,15]}),interactive:false,keyboard:false,zIndexOffset:1000}).addTo(map);
+  return()=>{halo.remove();};
+ },[map,point[0],point[1],identity]);
+ return null;
 };
 const EmptyClick = ({ onEmpty }: { onEmpty: () => void }) => { useMapEvents({click:onEmpty}); return null; };
 
@@ -211,9 +221,13 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const changeFilter=(setter:(v:string)=>void,value:string)=>{setter(value);setSelected(null);};
   const imageSpace=activeMap?.coordinateSpace==='image_normalized';
   const imageFeatures=imageSpace&&showShapes?filteredFeatures:[];
+  const chosenGeo=selected?.kind==='feature'?shapeRows.find(r=>r.f.id===selected.id):undefined;
+  const chosenPoint=selected?.kind==='building'&&pointLayer?located.find(r=>r.b.id===selected.id)?.p:undefined;
+  const chosenShapePoint=chosenGeo?selectionAnchor(chosenGeo.f.geometry.type,chosenGeo.f.geometry.coordinates):null;
+  const haloPoint:LatLngTuple|undefined=chosenPoint||(chosenShapePoint?[chosenShapePoint[1],chosenShapePoint[0]]:undefined);
   return <section dir="rtl" className={`twin-workspace-shell rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl ${expanded?'fixed inset-2 z-[1100] flex flex-col overflow-auto':'overflow-hidden'}`} aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-[#112a43] p-3">
-      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 14</div><h2 className="text-lg font-black">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2></div>
+      <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 15</div><h2 className="text-lg font-black">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2></div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(v=>!v)} className="bg-slate-800 text-white"><SlidersHorizontal className="h-4 w-4"/> أدوات التحكم</Button>
         <Button size="sm" variant="outline" aria-expanded={showDetails} disabled={editInProgress} onClick={()=>setDetailsOpen(v=>!v)} className="bg-slate-800 text-white"><PanelLeft className="h-4 w-4"/> معلومات الموقع</Button>
@@ -286,12 +300,13 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false} touchZoom={true}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-            <CooperativeMapZoom/><FitMap bounds={bounds} fitRevision={fitRevision}/><FocusBuilding point={pointLayer&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>selectSite({kind:'empty'})}/>
-            {pointLayer&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selectedBuilding?.id===b.id?10:7} pathOptions={{color:selectedBuilding?.id===b.id?'#f8fafc':'#065f46',fillColor:buildingTone(b,tone),fillOpacity:.9,weight:2,bubblingMouseEvents:false}} eventHandlers={{click:()=>selectSite({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
-            {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status+':'+(f.updatedAt||'')+':'+tone} data={f.geometry as GeoJsonObject} style={{color:shapeTone(f),fillOpacity:.25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:8,color:shapeTone(f),bubblingMouseEvents:false})} eventHandlers={{click:()=>selectSite({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
+            <CooperativeMapZoom/><FitMap bounds={bounds} fitRevision={fitRevision}/><FocusBuilding point={chosenPoint||null}/><EmptyClick onEmpty={()=>selectSite({kind:'empty'})}/>
+            {pointLayer&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selected?.kind==='building'&&selected.id===b.id?11:7} pathOptions={{color:selected?.kind==='building'&&selected.id===b.id?'#fff':'#065f46',fillColor:selected?.kind==='building'&&selected.id===b.id?'#ef4444':buildingTone(b,tone),fillOpacity:.95,weight:2,className:'twin-shape-normal',bubblingMouseEvents:false}} eventHandlers={{click:()=>selectSite({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
+            {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status+':'+(f.updatedAt||'')+':'+tone+':'+(selectedFeature?.id===f.id)} data={f.geometry as GeoJsonObject} style={{color:selectedFeature?.id===f.id?(f.geometry.type==='Point'?'#fff':'#ef4444'):shapeTone(f),className:selectedFeature?.id===f.id?'twin-shape-selected':'twin-shape-normal',fillColor:selectedFeature?.id===f.id?'#ef4444':shapeTone(f),fillOpacity:selectedFeature?.id===f.id ? .35 : .25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:selectedFeature?.id===f.id?11:8,color:shapeTone(f),bubblingMouseEvents:false})} eventHandlers={{click:()=>selectSite({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
+            {haloPoint&&selected&&'id' in selected&&<SelectedLocationHalo point={haloPoint} identity={selected.kind+':'+selected.id}/>}
           </MapContainer>:<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-slate-400"/><strong>لا توجد مواقع قابلة للعرض وفق الاختيار الحالي</strong><p className="text-sm text-slate-400">غيّر الفلاتر أو فعّل الطبقات. لا يتم إنشاء إحداثيات بديلة.</p></div>}
         </div></div>
-                <div className="flex flex-wrap gap-4 bg-slate-800 p-2 text-xs">{(tone==='status'?Object.values(twinStatuses):[{label:'مرتبط بصك',color:'#10b981'},{label:'غير مرتبط بصك',color:'#f59e0b'}]).map(v=><span key={v.label} className="flex items-center gap-1"><span style={{color:v.color}}>●</span>{v.label}</span>)}<span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
+                <div className="flex flex-wrap gap-4 bg-slate-800 p-2 text-xs">{(tone==='status'?Object.values(twinStatuses):[{label:'مرتبط بصك',color:'#10b981'},{label:'غير مرتبط بصك',color:'#f59e0b'}]).map(v=><span key={v.label} className="flex items-center gap-1"><span style={{color:v.color}}>●</span>{v.label}</span>)}<span className="text-red-400 font-bold">● الموقع المحدد (تحديد مؤقت)</span><span className="text-sky-300">● أرض شاغرة (طبقة GIS)</span><span className="text-slate-300">● غير مدرج (طبقة GIS)</span></div>
       </main>
       <aside aria-label="معلومات الموقع المحدد" data-testid="twin-details" className={`min-w-0 rounded-xl border border-slate-700 bg-slate-800/60 ${showDetails?'':'hidden'}`}>
         <div className="flex items-center justify-between border-b border-slate-700 p-3"><strong className="text-sm text-cyan-200">تفاصيل الموقع والنتائج</strong><Button size="sm" variant="ghost" disabled={editInProgress} aria-label="طي معلومات الموقع" onClick={()=>setDetailsOpen(false)}>×</Button></div>
@@ -305,7 +320,7 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
         :selectedFeature&&selectedFeature.kind!=='unregistered'?<div className="rounded bg-slate-900 p-3 text-sm"><strong>{selectedFeature.label||'موقع مرتبط بطبقة GIS'}</strong><p className="mt-2 text-slate-300">بيانات السجل التفصيلية غير متاحة في هذه الواجهة.</p></div>
         :selected?<div className="rounded bg-slate-900 p-4 text-sm"><strong>غير متوفر في الطبقة المعروضة</strong><p className="mt-2 text-slate-400">لا توجد بطاقة مرتبطة عند هذا الموضع وفق الخرائط والفلاتر الحالية. لا يعني ذلك أن الأرض غير مملوكة أو أن المبنى غير موجود.</p></div>
         :<p className="rounded bg-slate-900 p-3 text-sm text-slate-300">اختر نقطة من الخريطة أو مبنى من القائمة.</p>}
-        <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-sm font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-[40vh] space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>selectSite({kind:'building',id:b.id})} className={`w-full rounded-lg border px-3 py-2 text-right text-sm hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-cyan-400 bg-cyan-950':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}{coverageReady?(linkedBuildingIds.has(b.id)?' · مرتبط بالمخطط':' · بانتظار الربط'):''}</div></button>)}</div></div></div>
+        <div className="border-t border-slate-600 pt-3"><h4 className="mb-2 text-sm font-bold">نتائج المباني ({visibleBuildings.length})</h4><div className="max-h-[40vh] space-y-1 overflow-y-auto">{visibleBuildings.map(b=><button type="button" key={b.id} onClick={()=>selectSite({kind:'building',id:b.id})} aria-pressed={selectedBuilding?.id===b.id} className={`w-full rounded-lg border px-3 py-2 text-right text-sm hover:border-cyan-400 ${selectedBuilding?.id===b.id?'border-red-400 bg-red-950/70':'border-slate-700 bg-slate-900'}`}><strong>{b.buildingNumber} — {label(b)}</strong><div className="mt-1 text-slate-400">{position(b)?'إحداثيات مسجلة':'الإحداثيات غير متوفرة'} · {b.campusLocation||'موقع غير محدد'}{coverageReady?(linkedBuildingIds.has(b.id)?' · مرتبط بالمخطط':' · بانتظار الربط'):''}</div></button>)}</div></div></div>
       </aside>
     </div>
     <div className="grid grid-cols-2 gap-2 px-2 pb-2 lg:grid-cols-4">{[['المباني المطابقة',visibleBuildings.length],['إحداثيات مسجلة',located.length],['بلا إحداثيات صالحة',visibleBuildings.length-located.length],['خرائط GIS المتاحة',loading?'…':error?'—':maps.length]].map(([k,v])=><div key={k} className="rounded-lg border border-slate-700 bg-slate-800 p-2"><div className="text-xs text-slate-300">{k}</div><strong className="text-lg text-cyan-200">{v}</strong></div>)}</div>

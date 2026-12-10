@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+test('2D and 2.5D preserve red selection, a single passive pulse and reduced motion',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto('/tests/ui/harness.html?plan=1');
+ const surface=page.getByTestId('twin-plan-viewport');
+ const footprint=surface.getByRole('button',{name:'مبنى اختبار',exact:true});
+ await expect(footprint).toBeVisible();
+ await footprint.click();
+ await expect(footprint).toHaveAttribute('fill','#ef4444');
+ await expect(footprint).toHaveAttribute('aria-pressed','true');
+ const pulse=page.getByTestId('twin-svg-selection-pulse');
+ await expect(pulse).toHaveCount(1);
+ await expect(pulse.locator('.twin-selection-ring')).toHaveCSS('animation-name','none');
+ await page.getByRole('button',{name:'2.5D',exact:true}).click();
+ await expect(pulse).toHaveCount(1);
+ await expect(surface.locator('g[aria-pressed="true"] polygon[fill="#ef4444"]').first()).toBeVisible();
+ await page.getByRole('button',{name:'2D',exact:true}).click();
+ await surface.locator('image').dispatchEvent('click',{bubbles:true});
+ await expect(pulse).toHaveCount(0);
+ await expect(footprint).toHaveAttribute('aria-pressed','false');
+});

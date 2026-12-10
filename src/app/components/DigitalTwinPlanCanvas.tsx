@@ -7,6 +7,8 @@ import { DigitalTwinRelief } from './DigitalTwinRelief';
 import { planProjection, simplePlanRings, displayHeight } from '../utils/digitalTwinProjection';
 
 import { useControlledZoom, limitZoom } from '../utils/digitalTwinZoom';
+import { DigitalTwinSelectionPulse } from './DigitalTwinSelectionPulse';
+import { selectionAnchor,selectedColor } from '../utils/digitalTwinSelection';
 import { planViewSize } from '../utils/digitalTwinCampus';
 
 type Props={map:DigitalTwinMap;features:DigitalTwinFeature[];featureColor?:(feature:DigitalTwinFeature)=>string;buildingVisual?:(feature:DigitalTwinFeature)=>{floors?:number|null;notExisting:boolean};onSelect:(id:string)=>void;onEmpty:()=>void;selectedId?:string;expanded:boolean;onPoint?:(point:[number,number])=>void;pendingPoint?:[number,number]|null;draftVertices?:[number,number][];activeVertex?:number|null;onVertex?:(index:number)=>void};
@@ -45,6 +47,10 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
   const relief=view==='relief'&&!editing;
   const orbit=view==='3d'&&!editing;
   const projection=planProjection(tilt);
+  const selectedShape=features.find(f=>f.id===selectedId);
+  const selectionPoint=selectedShape?selectionAnchor(selectedShape.geometry.type,selectedShape.geometry.coordinates):null;
+  const selectedMeta=selectedShape?buildingVisual?.(selectedShape):undefined;
+  const raisedSelection=Boolean(relief&&size&&selectedShape?.kind==='building'&&displayHeight(selectedMeta?.floors,selectedMeta?.notExisting).depth>0&&simplePlanRings(selectedShape.geometry.type,selectedShape.geometry.coordinates,{width,height}).length);
   const raisedCount=relief?features.filter(f=>{const meta=buildingVisual?.(f);return f.kind==='building'&&displayHeight(meta?.floors,meta?.notExisting).depth>0&&simplePlanRings(f.geometry.type,f.geometry.coordinates,{width,height}).length>0;}).length:0;
   useEffect(()=>{if(editing)setView('2d');},[editing]);
   useEffect(()=>{
@@ -96,12 +102,13 @@ export const DigitalTwinPlanCanvas:React.FC<Props>=({map,features,featureColor=c
           <image href={url} width={width} height={height} onError={()=>setError("تعذر فك صورة المخطط الأصلية")} preserveAspectRatio="xMidYMid meet"/>
           {features.map(f=>{
             const path=pathFor(f,width,height);const coord=f.geometry.coordinates;
-            const props={fill:featureColor(f),fillOpacity:.32,stroke:selectedId===f.id?'#fff':featureColor(f),strokeWidth:selectedId===f.id?5:3,className:'outline-none hover:brightness-125 focus-visible:brightness-150',role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/width,local.y/height]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
+            const active=selectedId===f.id;const props={fill:active?selectedColor:featureColor(f),fillOpacity:active?(f.geometry.type==='Point'?1:.35):.32,stroke:active?(f.geometry.type==='Point'?'#fff':selectedColor):featureColor(f),strokeWidth:active?5:3,className:active?'outline-none twin-shape-selected':'outline-none twin-shape-normal focus-visible:brightness-150',role:'button',tabIndex:0,'aria-pressed':active,style:{cursor:'pointer'},'aria-label':f.label||'موقع على المخطط',onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(onPoint&&onVertex){const svg=e.currentTarget.ownerSVGElement;const matrix=svg?.getScreenCTM();if(svg&&matrix){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const local=p.matrixTransform(matrix.inverse());onPoint([local.x/width,local.y/height]);}}else onSelect(f.id);},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(f.id);}}};
             if(path)return <path key={f.id} d={path} fillRule="evenodd" {...props}><title>{f.label||'موقع على المخطط'}</title></path>;
-            if(f.geometry.type==='Point'&&Array.isArray(coord)&&coord.length===2&&coord.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))return <circle key={f.id} cx={coord[0]*width} cy={coord[1]*height} r={9} {...props}><title>{f.label||'موقع على المخطط'}</title></circle>;
+            if(f.geometry.type==='Point'&&Array.isArray(coord)&&coord.length===2&&coord.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))return <circle key={f.id} cx={coord[0]*width} cy={coord[1]*height} r={active?13:9} {...props}><title>{f.label||'موقع على المخطط'}</title></circle>;
             return null;
           })}
           {relief&&<DigitalTwinRelief features={features} selectedId={selectedId} featureColor={featureColor} buildingVisual={buildingVisual} size={{width,height}} tilt={tilt} shadows={shadows} labels={labels} onSelect={onSelect}/>}
+          {!editing&&!raisedSelection&&selectionPoint&&selectionPoint.every(v=>v>=0&&v<=1)&&<DigitalTwinSelectionPulse key={selectedId} x={selectionPoint[0]*width} y={selectionPoint[1]*height}/>}
           {draftVertices.length>0&&<g>
             <polyline points={[...draftVertices,...(draftVertices.length>=3?[draftVertices[0]]:[])].map(p=>p[0]*width+','+p[1]*height).join(' ')} fill={draftVertices.length>=3?'#06b6d4':'none'} fillOpacity=".22" stroke="#06b6d4" strokeWidth="3" strokeDasharray="7 4" pointerEvents="none"/>
             {draftVertices.map((p,i)=><g key={i} role="button" tabIndex={0} aria-label={'تحديد الرأس '+(i+1)} onClick={e=>{e.stopPropagation();onVertex?.(i);}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onVertex?.(i);}}} style={{cursor:'pointer'}}><circle cx={p[0]*width} cy={p[1]*height} r="10" fill={activeVertex===i?'#f59e0b':'#06b6d4'} stroke="white" strokeWidth="2"/><text x={p[0]*width} y={p[1]*height-15} fontSize="18" fill="#fff" stroke="#0f172a" strokeWidth="3" paintOrder="stroke" textAnchor="middle" pointerEvents="none">{i+1}</text></g>)}
