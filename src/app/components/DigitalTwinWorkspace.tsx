@@ -21,6 +21,7 @@ import { campusKey, campusOptions, sameCampus } from '../utils/digitalTwinCampus
 
 import { recordedBy } from '../utils/digitalTwinTemporal';
 
+import { selectionAnchor } from '../utils/digitalTwinSelection';
 import { useControlledZoom } from '../utils/digitalTwinZoom';
 import { DigitalTwinReadiness } from './DigitalTwinReadiness';
 
@@ -222,8 +223,8 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
   const imageFeatures=imageSpace&&showShapes?filteredFeatures:[];
   const chosenGeo=selected?.kind==='feature'?shapeRows.find(r=>r.f.id===selected.id):undefined;
   const chosenPoint=selected?.kind==='building'&&pointLayer?located.find(r=>r.b.id===selected.id)?.p:undefined;
-  const chosenShapePoint=chosenGeo?chosenGeo.bounds.getCenter():null;
-  const haloPoint:LatLngTuple|undefined=chosenPoint||(chosenShapePoint?[chosenShapePoint.lat,chosenShapePoint.lng]:undefined);
+  const chosenShapePoint=chosenGeo?selectionAnchor(chosenGeo.f.geometry.type,chosenGeo.f.geometry.coordinates):null;
+  const haloPoint:LatLngTuple|undefined=chosenPoint||(chosenShapePoint?[chosenShapePoint[1],chosenShapePoint[0]]:undefined);
   return <section dir="rtl" className={`twin-workspace-shell rounded-2xl border border-slate-700 bg-[#0b1b2d] text-slate-100 shadow-xl ${expanded?'fixed inset-2 z-[1100] flex flex-col overflow-auto':'overflow-hidden'}`} aria-label="الخريطة الذكية والتوأم الرقمي لأملاك الجامعة">
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-[#112a43] p-3">
       <div><div className="flex items-center gap-2 text-xs font-bold tracking-wider text-cyan-300"><Globe className="h-5 w-5"/> IAU DIGITAL TWIN · PHASE 15</div><h2 className="text-lg font-black">الخريطة الذكية والتوأم الرقمي لأملاك الجامعة</h2></div>
@@ -299,9 +300,9 @@ export const DigitalTwinWorkspace: React.FC<Props> = ({ buildings,onOpenBuilding
           :imageSpace?<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-cyan-300"/><strong>مصدر المخطط غير متوفر</strong><p className="text-sm text-slate-400">لا تُحوّل إحداثيات الصورة إلى مواقع جغرافية تخمينية.</p></div>
           :bounds?<MapContainer key={mapId} bounds={bounds} maxZoom={19} style={{height:'100%',width:'100%'}} scrollWheelZoom={false} touchZoom={true}>
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-            <CooperativeMapZoom/><FitMap bounds={bounds} fitRevision={fitRevision}/><FocusBuilding point={pointLayer&&selectedBuilding?position(selectedBuilding):null}/><EmptyClick onEmpty={()=>selectSite({kind:'empty'})}/>
+            <CooperativeMapZoom/><FitMap bounds={bounds} fitRevision={fitRevision}/><FocusBuilding point={chosenPoint||null}/><EmptyClick onEmpty={()=>selectSite({kind:'empty'})}/>
             {pointLayer&&located.map(({b,p})=><CircleMarker key={b.id} center={p} radius={selected?.kind==='building'&&selected.id===b.id?11:7} pathOptions={{color:selected?.kind==='building'&&selected.id===b.id?'#fff':'#065f46',fillColor:selected?.kind==='building'&&selected.id===b.id?'#ef4444':buildingTone(b,tone),fillOpacity:.95,weight:2,className:'twin-shape-normal',bubblingMouseEvents:false}} eventHandlers={{click:()=>selectSite({kind:'building',id:b.id})}}><Tooltip>{b.buildingNumber} — {label(b)}</Tooltip></CircleMarker>)}
-            {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status+':'+(f.updatedAt||'')+':'+tone} data={f.geometry as GeoJsonObject} style={{color:selectedFeature?.id===f.id?'#ef4444':shapeTone(f),fillColor:selectedFeature?.id===f.id?'#ef4444':shapeTone(f),fillOpacity:selectedFeature?.id===f.id ? .35 : .25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:8,color:shapeTone(f),bubblingMouseEvents:false})} eventHandlers={{click:()=>selectSite({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
+            {shapeRows.map(({f})=><GeoJSON key={f.id+':'+f.status+':'+(f.updatedAt||'')+':'+tone+':'+(selectedFeature?.id===f.id)} data={f.geometry as GeoJsonObject} style={{color:selectedFeature?.id===f.id?(f.geometry.type==='Point'?'#fff':'#ef4444'):shapeTone(f),className:selectedFeature?.id===f.id?'twin-shape-selected':'twin-shape-normal',fillColor:selectedFeature?.id===f.id?'#ef4444':shapeTone(f),fillOpacity:selectedFeature?.id===f.id ? .35 : .25,weight:selectedFeature?.id===f.id?4:2,bubblingMouseEvents:false}} pointToLayer={(_feature,latlng)=>L.circleMarker(latlng,{radius:selectedFeature?.id===f.id?11:8,color:shapeTone(f),bubblingMouseEvents:false})} eventHandlers={{click:()=>selectSite({kind:'feature',id:f.id})}}><Tooltip>{f.label||'موقع مسجل في طبقة GIS'}</Tooltip></GeoJSON>)}
             {haloPoint&&selected&&'id' in selected&&<SelectedLocationHalo point={haloPoint} identity={selected.kind+':'+selected.id}/>}
           </MapContainer>:<div dir="rtl" className="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 p-8 text-center"><MapPin className="h-10 w-10 text-slate-400"/><strong>لا توجد مواقع قابلة للعرض وفق الاختيار الحالي</strong><p className="text-sm text-slate-400">غيّر الفلاتر أو فعّل الطبقات. لا يتم إنشاء إحداثيات بديلة.</p></div>}
         </div></div>
